@@ -1,0 +1,15 @@
+# Produced reference data (gitignored — never commit blobs or manifests)
+_WORK_/nvidia/
+nvidia/
+/_DEST/
+*.so*
+*.so.*
+.cache/
+
+# Build/test output
+__pycache__/
+*.pyc
+
+# test-generated artifacts
+tests/fixtures/corrupt.json
+tests/fixtures/incomplete.json

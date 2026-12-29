@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "nvidia-abi-manifest",
+  "description": "Text-only ABI reference data for one NVIDIA driver version (tool v2 producer layout with ABI extensions).",
+  "type": "object",
+  "required": ["format", "driver_version", "architecture", "extraction_date", "producer", "source_url", "modules", "provenance", "completeness"],
+  "properties": {
+    "format": { "const": "nvidia-abi-manifest" },
+    "driver_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+.*$" },
+    "architecture": { "type": "string" },
+    "extraction_date": { "type": "string", "format": "date-time" },
+    "producer": { "type": "string" },
+    "source_url": { "type": "string", "format": "uri" },
+    "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "extraction_method": { "type": "string" },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["module", "size_bytes", "sha256", "undefined_imports", "string_candidates"],
+        "properties": {
+          "module": { "type": "string" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "build_id": { "type": "string" },
+          "undefined_imports": {
+            "type": "array", "items": { "type": "string" },
+            "uniqueItems": true
+          },
+          "string_candidates": {
+            "type": "array", "items": { "type": "string" },
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["source_url", "source_sha256"],
+      "properties": {
+        "source_url": { "type": "string" },
+        "source_sha256": { "type": "string" }
+      }
+    },
+    "completeness": {
+      "type": "object",
+      "required": ["modules_found", "complete"],
+      "properties": {
+        "modules_found": { "type": "integer", "minimum": 0 },
+        "modules_expected": { "type": ["integer", "null"], "minimum": 0 },
+        "complete": { "type": "boolean" }
+      }
+    }
+  },
+  "additionalProperties": false
+}
