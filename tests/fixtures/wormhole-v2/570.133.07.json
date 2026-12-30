@@ -1,0 +1,61 @@
+{
+  "format": "nvidia-abi-manifest",
+  "driver_version": "570.133.07",
+  "architecture": "Linux-x86_64",
+  "producer": "nvidia-abi-tooling tool v2",
+  "extraction_date": "2026-12-29T09:00:00Z",
+  "source_url": "https://download.nvidia.com/XFree86/Linux-x86_64/570.133.07/NVIDIA-Linux-x86_64-570.133.07.run",
+  "extraction_method": "runfile --extract-only",
+  "modules": [
+    {
+      "module": "libEGL_nvidia.so.570.133.07",
+      "size_bytes": 1358016,
+      "sha256": "4ab96331e2fdb63fae3e3c19240c0689a74fbcacf3ace441807707a8ac3973e1"
+    },
+    {
+      "module": "libGL.so.1.7.0",
+      "size_bytes": 649416,
+      "sha256": "8596d56de52b9af9843a67d0764e9e7972c66673d664296b6111e0d1fffe4316"
+    },
+    {
+      "module": "libGLX_nvidia.so.570.133.07",
+      "size_bytes": 1207872,
+      "sha256": "49d6f8b5c9d6aa028153bebb77bc60fee16685c4812531fac87ae93ba0f8b5ce"
+    },
+    {
+      "module": "libglxserver_nvidia.so.570.133.07",
+      "size_bytes": 13458032,
+      "sha256": "796d2cc3c477d3baa04232e9d1e3e4b3989177bf2a7c1b0614d5e55890f0e21f"
+    },
+    {
+      "module": "libnvidia-egl-gbm.so.1.1.2",
+      "size_bytes": 22768,
+      "sha256": "d40ccb01bde7c535a89cc2442e65e3434680f9828d731cc043734634936a070b"
+    },
+    {
+      "module": "libnvidia-egl-wayland.so.1.1.18",
+      "size_bytes": 73240,
+      "sha256": "d228aa7d384c369b2015a85337e892a98df21cff1d11156829882733f10438ad"
+    },
+    {
+      "module": "libnvidia-egl-xcb.so.1.0.0",
+      "size_bytes": 72528,
+      "sha256": "baea2cbbf4b126b28e838fa10e77277e65745746a0bba0bb62ea1deab882bf8f"
+    },
+    {
+      "module": "libnvidia-egl-xlib.so.1.0.0",
+      "size_bytes": 72568,
+      "sha256": "3350dfb26c0f56012abce11e2e56b564879ed1cfa3a619110b7ee7fface566eb"
+    },
+    {
+      "module": "libnvidia-glcore.so.570.133.07",
+      "size_bytes": 35986664,
+      "sha256": "8cd33bc235094c469c7549c5f5bdd583dc9b9897c22fac8f507d2bae3413ba7f"
+    },
+    {
+      "module": "nvidia_drv.so",
+      "size_bytes": 6833008,
+      "sha256": "41d6680d0605a22b1ed3d10af1b6a6d8cc70d01323a6fdfcedd44f139404d63c"
+    }
+  ]
+}

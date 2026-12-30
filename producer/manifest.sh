@@ -1,132 +1,251 @@
 #!/usr/bin/env bash
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright © 2026 Enrico Weigelt, metux IT consult
+# Copyright © 2026 X11Libre contributors
 #
-# producer/manifest.sh — Scan extracted NVIDIA modules and emit a text-only
-# manifest.json per driver version, in the shared "nvidia-abi-tooling tool v2"
-# producer layout (compatible with the Wormhole corpus interchange format):
-#
-#   top-level: format, driver_version, architecture, extraction_date,
-#              producer, source_url, extraction_method, modules[]
-#   module:    module, size_bytes, sha256
-#
-# ABI-relevant extensions (kept for the offline consumer):
-#   module:    build_id, undefined_imports[], string_candidates[]
-#   top-level: source_sha256, provenance, completeness
-#
-# Two ways a blob reaches a server symbol are tracked SEPARATELY:
-#   1. link-import   — undefined dynamic symbol (visible to nm)
-#   2. runtime lookup — dlsym()/LoaderSymbol(); symbol is only a string
-#                      literal in the module (invisible to nm), caught via
-#                      strings. A symbol built at runtime by concatenation
-#                      evades this scan — documented blind spot.
-#
-# Output: $DEST/<arch>/<version>/manifest.json   (plus a consolidated
-#         $DEST/<arch>/manifest_index.json across versions)
-#
-# Env: NVIDIA_ARCH, NVIDIA_DEST.
-#
-# Usage:
-#   producer/manifest.sh [<version> ...]   # default: every extracted version
+# Export canonical schema-v2 manifests from explicitly extracted local ELF
+# modules. This command never downloads or executes a driver runfile.
 
 set -euo pipefail
-
+export LC_ALL=C
 ARCH="${NVIDIA_ARCH:-Linux-x86_64}"
+[[ "$ARCH" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "unsafe architecture selector: $ARCH" >&2; exit 2; }
+case "$ARCH" in
+    Linux-x86_64) EXPECTED_CLASS=ELF64; EXPECTED_MACHINE="X86-64"; EXPECTED_ENDIAN=little ;;
+    Linux-x86) EXPECTED_CLASS=ELF32; EXPECTED_MACHINE=80386; EXPECTED_ENDIAN=little ;;
+    Linux-aarch64) EXPECTED_CLASS=ELF64; EXPECTED_MACHINE=AArch64; EXPECTED_ENDIAN=little ;;
+    *) echo "unsupported architecture selector: $ARCH" >&2; exit 2 ;;
+esac
 DEST="${NVIDIA_DEST:-$PWD/_WORK_/nvidia}"
+CORPUS_ROOT="${NVIDIA_CORPUS_ROOT:-$DEST}"
 VERSION_DIR="$DEST/$ARCH"
-EXTRACTION_METHOD="local-.run-extract"
+mkdir -p "$DEST" "$CORPUS_ROOT"
+ROOT_REAL=$(realpath -e "$CORPUS_ROOT")
 
-mapfile -t versions < <(
-    if [ "$#" -gt 0 ]; then printf '%s\n' "$@";
-    else find -L "$VERSION_DIR" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' | sort -V; fi
-)
-[ "${#versions[@]}" -gt 0 ] || { echo "no extracted versions under $VERSION_DIR — run producer/fetch.sh first" >&2; exit 2; }
+declare -a version_args=()
+declare -a module_selectors=()
+output_file=""
+stdout_output=0
+while (($#)); do
+    case "$1" in
+        --module)
+            shift
+            (($#)) || { echo "--module requires a module basename" >&2; exit 2; }
+            selector=$1
+            [[ "$selector" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "unsafe module selector: $selector" >&2; exit 2; }
+            for existing in "${module_selectors[@]}"; do
+                [[ "$existing" != "$selector" ]] || { echo "duplicate module selector: $selector" >&2; exit 2; }
+            done
+            module_selectors+=("$selector")
+            ;;
+        --output)
+            shift
+            (($#)) || { echo "--output requires a file path" >&2; exit 2; }
+            [[ -z "$output_file" && "$stdout_output" -eq 0 && -n "$1" && "$1" != -* ]] || { echo "--output and --stdout are mutually exclusive and require one non-empty output path" >&2; exit 2; }
+            output_file=$1
+            ;;
+        --stdout)
+            [[ -z "$output_file" && "$stdout_output" -eq 0 ]] || { echo "--output and --stdout are mutually exclusive and may be specified only once" >&2; exit 2; }
+            stdout_output=1
+            ;;
+        --)
+            shift
+            version_args+=("$@")
+            break
+            ;;
+        -*)
+            echo "unknown option: $1" >&2
+            exit 2
+            ;;
+        *)
+            version_args+=("$1")
+            ;;
+    esac
+    shift
+done
 
-: > "$VERSION_DIR/manifest_index.json"
+explicit_versions=0
+if (("${#version_args[@]}" > 0)); then
+    versions=("${version_args[@]}")
+    explicit_versions=1
+else
+    mapfile -t versions < <(find "$VERSION_DIR" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' | sort -V)
+fi
+(("${#versions[@]}" > 0)) || { echo "no extracted versions under $VERSION_DIR" >&2; exit 2; }
+for ver in "${versions[@]}"; do
+    [[ "$ver" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "unsafe driver version: $ver" >&2; exit 2; }
+done
+if [[ -n "$output_file" || "$stdout_output" -eq 1 ]]; then
+    (("${#versions[@]}" == 1)) || { echo "--output and --stdout require exactly one driver version" >&2; exit 2; }
+fi
+mkdir -p "$VERSION_DIR"
+processed=0
+failed=0
 
 for ver in "${versions[@]}"; do
     vdir="$VERSION_DIR/$ver"
-    [ -f "$vdir/.extracted" ] || { echo "[$ver] not extracted, skipping" >&2; continue; }
-
+    if [[ ! -f "$vdir/.extracted" ]]; then
+        echo "[$ver] not extracted" >&2
+        if ((explicit_versions)); then
+            exit 5
+        fi
+        failed=1
+        continue
+    fi
     source_json="$vdir/source.json"
-    source_url="$(jq -r '.source_url // empty' "$source_json" 2>/dev/null || true)"
-    source_sha256="$(jq -r '.source_sha256 // empty' "$source_json" 2>/dev/null || true)"
-    extracted_at="$(jq -r '.extracted_at // empty' "$source_json" 2>/dev/null || true)"
-    [ -n "$extracted_at" ] || extracted_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    source_url=""
+    source_sha256=""
+    extracted_at=""
+    extraction_method=""
+    if [[ -f "$source_json" ]]; then
+        source_url=$(jq -r '.source_url // empty' "$source_json")
+        source_sha256=$(jq -r '.source_sha256 // empty' "$source_json")
+        extracted_at=$(jq -r '.extracted_at // empty' "$source_json")
+        extraction_method=$(jq -r '.extraction_method // empty' "$source_json")
+    else
+        echo "[$ver] source.json missing; package provenance and extraction time remain unknown" >&2
+    fi
 
-    tmp="$(mktemp -d)"
-    modules_json="["
-    first=1
+    tmp=$(mktemp -d)
     found=0
+    declare -A seen_paths=()
+    declare -A seen_modules=()
     for m in "$vdir"/*.so*; do
-        [ -e "$m" ] || continue
+        [[ -f "$m" && ! -L "$m" ]] || continue
+        bn=$(basename "$m")
+        if (("${#module_selectors[@]}" > 0)); then
+            selected=0
+            for selector in "${module_selectors[@]}"; do
+                if [[ "$bn" == "$selector" ]]; then
+                    selected=1
+                    seen_modules["$selector"]=1
+                    break
+                fi
+            done
+            ((selected)) || continue
+        fi
         found=$((found + 1))
-        bn="$(basename "$m")"
-        sha="$(sha256sum "$m" | awk '{print $1}')"
-        size="$(stat -c %s "$m" 2>/dev/null || stat -f %z "$m" 2>/dev/null || echo 0)"
-        build_id="$(readelf -n "$m" 2>/dev/null | awk '/Build ID/{print $NF; exit}')"
-        [ -n "$build_id" ] || build_id=""
+        [[ "$bn" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "[$ver] unsafe module basename: $bn" >&2; rm -rf "$tmp"; exit 2; }
+        module_real=$(realpath -e "$m")
+        case "$module_real" in
+            "$ROOT_REAL"/*) rel="${module_real#"$ROOT_REAL"/}" ;;
+            *) echo "[$ver] module escapes corpus root: $m" >&2; rm -rf "$tmp"; exit 3 ;;
+        esac
+        [[ "$rel" != *"\\"* && "$rel" != *":"* && "$rel" != *"/../"* ]] || { echo "[$ver] unsafe module path: $rel" >&2; rm -rf "$tmp"; exit 3; }
+        if [[ -n "${seen_paths[$rel]:-}" ]]; then
+            echo "[$ver] duplicate normalized module path: $rel" >&2
+            rm -rf "$tmp"
+            exit 3
+        fi
+        seen_paths["$rel"]=1
 
-        und_file="$tmp/und.$bn"; str_file="$tmp/str.$bn"
-        : > "$und_file"; : > "$str_file"
-        nm -D --undefined-only "$m" 2>/dev/null | awk '{print $NF}' > "$und_file" || true
-        strings -a "$m" 2>/dev/null > "$str_file" || true
+        header="$tmp/header.$found"
+        readelf -h "$m" > "$header" 2>/dev/null || { echo "[$ver] not a valid ELF module: $m" >&2; rm -rf "$tmp"; exit 3; }
+        elf_class=$(awk -F: '/Class:/{gsub(/^[[:space:]]+/, "", $2); print $2}' "$header")
+        elf_data=$(awk -F: '/Data:/{sub(/^[[:space:]]+/, "", $2); print $2}' "$header")
+        elf_machine=$(awk -F: '/Machine:/{sub(/^[[:space:]]+/, "", $2); print $2}' "$header")
+        elf_type=$(awk -F: '/Type:/{sub(/^[[:space:]]+/, "", $2); split($2,a,/ /); print a[1]}' "$header")
+        case "$elf_data" in *"little endian"*) endianness=little ;; *"big endian"*) endianness=big ;; *) echo "[$ver] unknown ELF byte order: $m" >&2; rm -rf "$tmp"; exit 3 ;; esac
+        if [[ "$elf_class" != "$EXPECTED_CLASS" || "$elf_machine" != *"$EXPECTED_MACHINE"* || "$endianness" != "$EXPECTED_ENDIAN" ]]; then
+            echo "[$ver] unexpected ELF identity for $ARCH: $bn ($elf_class / $elf_machine / $endianness)" >&2
+            rm -rf "$tmp"
+            exit 3
+        fi
 
-        und_json="$(jq -Rs 'split("\n") | map(select(length>0)) | sort | unique' "$und_file")"
-        str_json="$(jq -Rs 'split("\n") | map(select(length>0)) | sort | unique' "$str_file")"
-
-        if [ "$first" = 1 ]; then first=0; else modules_json+=","; fi
-        modules_json+=$(printf '%s' '
-{
-  "module": "'"$bn"'",
-  "size_bytes": '"$size"',
-  "sha256": "'"$sha"'",
-  "build_id": "'"$build_id"'",
-  "undefined_imports": '"$und_json"',
-  "string_candidates": '"$str_json"'
-}'
-        )
+        sha=$(sha256sum "$m" | awk '{print $1}')
+        size=$(stat -c %s "$m" 2>/dev/null || stat -f %z "$m")
+        build_id=$(readelf -n "$m" 2>/dev/null | awk '/Build ID/{print $NF; exit}' || true)
+        und_file="$tmp/und.$found"
+        str_file="$tmp/str.$found"
+        dyn_file="$tmp/dyn.$found"
+        nm -D --undefined-only "$m" 2>/dev/null | awk 'NF {print $NF}' | sort -u > "$und_file" || { echo "[$ver] undefined-symbol scan failed: $m" >&2; rm -rf "$tmp"; exit 5; }
+        readelf --dyn-syms --wide "$m" 2>/dev/null | awk '/^[[:space:]]*[0-9]+:/ { idx=$1; sub(/:$/, "", idx); if (NF >= 8) printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", idx,$2,$3,$4,$5,$6,$7,$8 }' > "$dyn_file" || { echo "[$ver] dynamic-symbol scan failed: $m" >&2; rm -rf "$tmp"; exit 5; }
+        strings -a -n 1 "$m" 2>/dev/null | sort -u > "$str_file" || { echo "[$ver] string scan failed: $m" >&2; rm -rf "$tmp"; exit 5; }
+        und_json=$(jq -Rs 'split("\n") | map(select(length > 0))' "$und_file")
+        dyn_json=$(jq -Rn '[inputs | split("\t") | {index:(.[0]|tonumber),value:.[1],size:(.[2]|tonumber),type:.[3],binding:.[4],visibility:.[5],section_index:.[6],name:.[7],defined:(.[6] != "UND")}]' < "$dyn_file")
+        str_json=$(jq -Rs 'split("\n") | map(select(length > 0))' "$str_file")
+        elf_json=$(jq -n --arg class "$elf_class" --arg endianness "$endianness" --arg machine "$elf_machine" --arg type "$elf_type" '{class:$class,endianness:$endianness,machine:$machine,type:$type}')
+        jq -n --arg path "$rel" --arg sha256 "$sha" --arg build_id "${build_id:-}" \
+            --argjson size_bytes "$size" --argjson undefined_imports "$und_json" \
+            --argjson dynamic_symbols "$dyn_json" --argjson string_candidates "$str_json" --argjson elf "$elf_json" \
+            '{path:$path,sha256:$sha256,size_bytes:$size_bytes,elf:$elf,dynamic_symbols:$dynamic_symbols,undefined_imports:$undefined_imports,string_candidates:$string_candidates} + (if $build_id == "" then {} else {build_id:$build_id} end)' \
+            > "$tmp/module.$found.json"
     done
-    modules_json+="]"
-
-    manifest="$(printf '%s' '
-{
-  "format": "nvidia-abi-manifest",
-  "driver_version": "'"$ver"'",
-  "architecture": "'"$ARCH"'",
-  "extraction_date": "'"$extracted_at"'",
-  "producer": "nvidia-abi-tooling producer v1",
-  "source_url": "'"$source_url"'",
-  "source_sha256": "'"$source_sha256"'",
-  "extraction_method": "'"$EXTRACTION_METHOD"'",
-  "modules": '"$modules_json"',
-  "provenance": {
-    "source_url": "'"$source_url"'",
-    "source_sha256": "'"$source_sha256"'"
-  },
-  "completeness": {
-    "modules_found": '"$found"',
-    "modules_expected": null,
-    "complete": '"$([ "$found" -gt 0 ] && echo true || echo false)"'
-  }
-}' | jq .)"
-    echo "$manifest" > "$vdir/manifest.json"
-
-    echo "$ver" >> "$VERSION_DIR/manifest_index.json"
-    echo "[$ver] manifest -> $vdir/manifest.json ($found module(s))"
+    ((found > 0)) || { echo "[$ver] no selected module files found" >&2; rm -rf "$tmp"; exit 2; }
+    for selector in "${module_selectors[@]}"; do
+        [[ -n "${seen_modules[$selector]:-}" ]] || { echo "[$ver] requested module not found: $selector" >&2; rm -rf "$tmp"; exit 2; }
+    done
+    modules_json=$(jq -s 'sort_by(.path)' "$tmp"/module.*.json)
+    manifest=$(jq -n \
+        --arg ver "$ver" --arg arch "$ARCH" --arg date "$extracted_at" \
+        --arg source_url "$source_url" --arg source_sha256 "$source_sha256" \
+        --arg method "$extraction_method" --argjson modules "$modules_json" --argjson found "$found" '
+        {
+          format:"nvidia-abi-manifest",
+          schema_version:2,
+          version:$ver,
+          arch:$arch,
+          extracted_at:(if $date == "" then null else $date end),
+          producer:"nv-abi-check producer v1",
+          modules:$modules,
+          provenance:((if $method == "" then {} else {extraction_method:$method} end) +
+            (if $source_url == "" then {} else {source_url:$source_url} end) +
+            (if ($source_sha256 | test("^[0-9a-f]{64}$")) then {source_sha256:$source_sha256} else {} end)),
+          completeness:{modules_found:$found,modules_expected:null,complete:null}
+        }')
+    if ((stdout_output)); then
+        printf '%s\n' "$manifest"
+        echo "[$ver] canonical manifest written to stdout ($found module(s); completeness unknown)" >&2
+    elif [[ -n "$output_file" ]]; then
+        output_dir=$(dirname -- "$output_file")
+        output_name=$(basename -- "$output_file")
+        [[ "$output_name" != "." && "$output_name" != "/" ]] || { echo "invalid output file path: $output_file" >&2; rm -rf "$tmp"; exit 2; }
+        mkdir -p -- "$output_dir"
+        [[ ! -L "$output_file" && ! -d "$output_file" ]] || { echo "refusing symlink or directory manifest output: $output_file" >&2; rm -rf "$tmp"; exit 3; }
+        output_tmp=$(mktemp "$output_dir/.$output_name.XXXXXX") || { echo "cannot create output file beside $output_file" >&2; rm -rf "$tmp"; exit 5; }
+        if ! printf '%s\n' "$manifest" > "$output_tmp" || ! mv -f -- "$output_tmp" "$output_file"; then
+            rm -f -- "$output_tmp"
+            echo "cannot write manifest output: $output_file" >&2
+            rm -rf "$tmp"
+            exit 5
+        fi
+        echo "[$ver] canonical manifest -> $output_file ($found module(s); completeness unknown)" >&2
+    else
+        [[ ! -L "$vdir/manifest.json" ]] || { echo "[$ver] refusing symlink manifest output: $vdir/manifest.json" >&2; rm -rf "$tmp"; exit 3; }
+        printf '%s\n' "$manifest" > "$vdir/manifest.json"
+        echo "[$ver] canonical manifest -> $vdir/manifest.json ($found module(s); completeness unknown)"
+    fi
+    processed=$((processed + 1))
     rm -rf "$tmp"
 done
 
-# Consolidated index (dedup + sort)
-mapfile -t index_vers < <(sort -u "$VERSION_DIR/manifest_index.json")
-index_json="["
-first=1
-for v in "${index_vers[@]}"; do
-    [ -f "$VERSION_DIR/$v/manifest.json" ] || continue
-    if [ "$first" = 1 ]; then first=0; else index_json+=","; fi
-    index_json+=$(printf '{"driver_version": "%s", "path": "%s/%s/manifest.json"}' "$v" "$ARCH" "$v")
-done
-index_json+="]"
-echo "$index_json" | jq . > "$VERSION_DIR/manifest_index.json"
+if ((processed == 0)); then
+    failed=1
+fi
+if ((failed)); then
+    echo "one or more extracted versions could not be exported" >&2
+    exit 5
+fi
+if [[ -n "$output_file" || "$stdout_output" -eq 1 ]]; then
+    exit 0
+fi
+
+mapfile -t index_manifests < <(find "$VERSION_DIR" -mindepth 2 -maxdepth 2 -type f -name manifest.json -print | sort -V)
+[[ ! -L "$VERSION_DIR/manifest_index.json" ]] || { echo "refusing symlink manifest index output: $VERSION_DIR/manifest_index.json" >&2; exit 3; }
+{
+    printf '[\n'
+    first=1
+    for manifest_path in "${index_manifests[@]}"; do
+        manifest_real=$(realpath -e "$manifest_path")
+        case "$manifest_real" in
+            "$ROOT_REAL"/*) manifest_rel="${manifest_real#"$ROOT_REAL"/}" ;;
+            *) echo "manifest escapes corpus root: $manifest_path" >&2; exit 3 ;;
+        esac
+        ver=$(basename "$(dirname "$manifest_path")")
+        ((first)) || printf ',\n'
+        first=0
+        jq -n --arg version "$ver" --arg arch "$ARCH" --arg path "$manifest_rel" '{version:$version,arch:$arch,path:$path}' | sed 's/^/  /'
+    done
+    printf '\n]\n'
+} | jq . > "$VERSION_DIR/manifest_index.json"
 echo "index -> $VERSION_DIR/manifest_index.json"

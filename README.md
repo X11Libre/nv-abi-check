@@ -1,67 +1,200 @@
-# nvidia-abi-tooling
+# nv-abi-check
 
-Standalone NVIDIA proprietary driver ABI tooling — independent of any X
-server checkout, branch, tag, or source version.
+Standalone NVIDIA proprietary-driver ABI reference tooling, independent of
+any Xserver checkout, branch, tag or source version.
 
-Purpose: analyse locally available NVIDIA driver `.run` installers and emit
-text-only ABI reference data (ELF undefined imports, string-based runtime
-lookup candidates, module/version/build-id/SHA256 metadata, provenance and
-completeness). That reference data is consumed offline by an X-server ABI
-reviewer to decide whether unexporting/changing a server symbol would break
-any shipped NVIDIA blob.
+The project has two separate parts:
 
-## Producer / Consumer separation
+- **Producer**: operates on locally available NVIDIA runfiles or extracted
+  modules and emits canonical, text-only ABI evidence. The runfile fetcher
+  recursively discovers regular ELF modules, filters by requested ELF class,
+  machine and byte order, ignores symlink aliases, and rejects duplicate
+  basenames after architecture filtering. The manifest exporter ignores
+  symlink aliases and supports exact module selection. It does not install
+  drivers or commit/redistribute proprietary binaries.
+- **Consumer**: verifies supplied module bytes against a canonical manifest,
+  then checks candidate Xserver symbols offline. It never loads or executes
+  NVIDIA modules.
 
-* **producer/** — runs outside CI, with access to local blobs. Downloads
-  `.run` installers, extracts only the X-server-loadable modules, and emits a
-  text-only `manifest.json` per driver version. Never commits or
-  redistributes binaries.
-* **consumer/** — runs offline, never touches a blob. Takes one or more
-  `manifest.json` files plus a list of candidate symbols and reports which
-  are referenced (link-import or runtime string lookup) by any covered
-  version.
+## Design documents
 
-## Manifest format (shared tool v2 producer layout with ABI extensions)
+- [Tooling specification](doc/TOOLING_SPEC.md) — manifest, evidence, adapter, verifier, and consumer contracts.
+- [CI design](doc/CI_DESIGN.md) — separation between full corpus verification and the lightweight Xserver compatibility check.
 
-One manifest per driver version:
+These documents define the proposed tooling contract. They do not authorize Xserver source/build changes or a required Xserver CI gate.
 
-```json
-{
-  "format": "nvidia-abi-manifest",
-  "driver_version": "570.133.07",
-  "architecture": "Linux-x86_64",
-  "extraction_date": "2026-...",
-  "producer": "nvidia-abi-tooling producer v1",
-  "source_url": "https://us.download.nvidia.com/XFree86/Linux-x86_64/570.133.07/NVIDIA-Linux-x86_64-570.133.07.run",
-  "source_sha256": "...",
-  "extraction_method": "local-.run-extract",
-  "modules": [
-    {
-      "module": "nvidia_drv.so",
-      "size_bytes": 1234567,
-      "sha256": "...",
-      "build_id": "...",
-      "undefined_imports": ["foo", "bar"],
-      "string_candidates": ["baz"]
-    }
-  ],
-  "provenance": { ... },
-  "completeness": { "modules_found": 3, "modules_expected": null, "complete": true }
-}
+## Manifest format
+
+New exports use canonical `nvidia-abi-manifest` schema version 2:
+`schema_version: 2`, `version`, `arch`, `extracted_at` (null when the
+original extraction time is unknown), repository-relative module `path`
+values, SHA-256, optional size/build-id/ELF metadata, the
+dynamic-symbol table, undefined imports, and complete printable string
+candidates. Source package provenance
+lives under `provenance`.
+
+The historical Wormhole producer v2 documents are not canonical schema v2.
+`producer/adapter.sh` validates that exact input format against
+`schema/wormhole-producer-manifest.schema.json`, preserves the original
+source document byte-for-byte, and writes a separate normalized copy.
+The producer's `tool v2` label is not a manifest schema version.
+
+## Evidence model
+
+For each queried symbol and selected module, the consumer reports independently:
+
+- **undefined-import** — exact undefined ELF dynamic-symbol entry.
+- **string-candidate** — exact printable string equal to the candidate.
+- **embedded-string-candidate** — candidate occurs as a strict byte substring
+  inside a longer printable string; the containing string and its
+  zero-based `literal_byte_offset` are retained (relative to that string).
+
+String evidence is heuristic. It is not proof that the string is passed to
+`dlsym()`, `dlvsym()` or `LoaderSymbol()`, and it does not prove that a
+returned address is invoked. The separate runtime-evidence schema describes
+reviewed instruction-level records; automatic string scanning never creates
+confirmed runtime evidence.
+
+The default consumer target is exactly **`nvidia_drv.so`**. EGL/GLX and other
+support modules are recorded in the same manifest but never silently mixed
+into the DDX result. A support module must be selected explicitly with
+`--module MODULE`.
+
+## Integrity, provenance and completeness
+
+`consumer/verify.py` validates the canonical schema, rejects duplicate JSON
+object keys, resolves each repository-relative module path beneath the supplied
+corpus root, rejects unsafe paths and symlinks escaping that root, and
+recomputes module SHA-256 and size. The adapter and runtime-evidence reader
+also reject duplicate JSON object keys.
+Recorded ELF identity/build IDs are checked against the exact module bytes.
+
+Provenance, byte integrity and package completeness are distinct:
+
+- Missing source package URL/hash is a provenance warning, not a byte-integrity
+  failure. A recorded source-package hash is metadata; the verifier does not
+  download or independently re-hash the runfile. Compare it with an independent
+  vendor/distribution checksum before treating it as authenticated provenance.
+- Missing build ID is unavailable metadata, not a hash failure.
+- If `modules_expected` is null, effective package completeness is **unknown**,
+  even if a legacy manifest says `complete: true`.
+- A no-hit result with unknown/incomplete module evidence is
+  `INDETERMINATE`, never a safe-to-unexport conclusion.
+
+Default verification reports provenance/completeness warnings. Strict flags
+promote them to a failure.
+
+## Dependencies
+
+Python 3 and `jsonschema` are required by the adapter, verifier and tests.
+The producer and runfile fetcher additionally use `jq`, `binutils`
+(`readelf`/`nm`). The producer and runfile fetcher currently support `Linux-x86_64`,
+`Linux-x86`, and `Linux-aarch64`; other architecture selectors are rejected.
+`strings` (including one-character printable runs), `sha256sum`, `realpath`
+and standard build utilities. `source.json` is optional; missing extraction
+metadata stays explicitly unknown rather than being fabricated.
+The explicit runfile fetch command also requires `curl`. It returns exit status 5
+if any requested version fails to download/extract or contains no supported
+X-server modules; a partially successful multi-version fetch is not reported
+as complete success.
+
+```sh
+python3 -m pip install -r requirements.txt
 ```
 
-## Supported versions
+## Commands
 
-340.108, 390.157, 470.256.02, 550.142, 570.133.07.
-Module counts observed via .run extraction: 2/8/7/8/10.
-(Wormhole corpus, from Git blobs: 4/8/7/8/10 — 340.108 differs because
-Git blobs include modules not captured by .run extraction globs.)
+The explicit fetch command downloads NVIDIA runfiles and invokes their
+shell stub with `--extract-only`; this does not install the driver, but it
+does execute vendor-provided shell code. Use only runfiles obtained from a
+trusted NVIDIA source or a separately verified cache. Manifest export itself
+never downloads or executes runfiles:
 
-## Status
+```sh
+# Optional explicit download/extraction, outside CI:
+producer/fetch.sh 570.133.07
 
-Under development. GitHub repo creation, name, visibility and license await
-Owner approval (see BLOCKER in `doc/BLOCKER.md`).
+# Export all selected modules, or only the DDX:
+NVIDIA_DEST="$PWD/_WORK_/nvidia" producer/manifest.sh 570.133.07
+NVIDIA_DEST="$PWD/_WORK_/nvidia" producer/manifest.sh --module nvidia_drv.so 570.133.07
+
+# Write a single-version manifest to stdout or a named file:
+NVIDIA_DEST="$PWD/_WORK_/nvidia" producer/manifest.sh --stdout 570.133.07
+NVIDIA_DEST="$PWD/_WORK_/nvidia" producer/manifest.sh --output /tmp/570.133.07.json 570.133.07
+# --stdout/--output require exactly one version and do not update manifest_index.json.
+
+# Normalize an archived Wormhole producer-v2 manifest:
+producer/adapter.sh path/to/manifest.json normalized.json
+# Use --version-root only when the supplied corpus root is that version dir.
+
+# Verify bytes against the exact corpus root:
+consumer/verify.py path/to/normalized.json /path/to/corpus-root
+
+# Check DDX symbols (default module is nvidia_drv.so):
+consumer/check.sh --corpus-root /path/to/corpus-root \
+  --manifest path/to/normalized.json fbGetGCPrivateKey
+
+# Make a positive hit fail a CI step; machine-readable output:
+consumer/check.sh --fail-on-hit --json --corpus-root /path/to/corpus-root \
+  --manifest path/to/normalized.json fbGetGCPrivateKey
+
+# Add separately reviewed runtime evidence only from a trusted pinned source:
+consumer/check.sh --json --runtime-evidence trusted-runtime-evidence.json \
+  --runtime-evidence-sha256 REPLACE_WITH_TRUSTED_SHA256 \
+  --corpus-root /path/to/corpus-root --manifest path/to/normalized.json \
+  fbGetGCPrivateKey
+
+# Run regression tests:
+bash tests/test_check.sh
+```
+
+The runtime-evidence digest pin must come from protected, trusted configuration
+outside an untrusted pull request. A record's `review.status: accepted` is a
+human attestation, not a cryptographic reviewer identity. Malformed, rejected
+or stale records are reported and ignored; if any are ignored, a no-hit result
+is `INDETERMINATE`, not `NO_REFERENCE_DETECTED`.
+
+### Exit statuses
+
+- `0`: operation completed; no policy-triggered failure. Inspect the reported
+  status (`PRESERVE_PENDING_REVIEW`, `INDETERMINATE` or
+  `NO_REFERENCE_DETECTED`).
+- `1`: symbol hit only when `--fail-on-hit` is enabled.
+- `2`: invalid arguments or malformed/unsupported manifest.
+- `3`: binary/filesystem integrity failure (missing module, resolved path or symlink
+  escape, SHA/size/ELF identity mismatch).
+- `4`: strict provenance or completeness requirement not met.
+- `5`: I/O or extraction failure.
+
+A clean result is not an unconditional ABI-safety proof. It is limited to the
+selected module, versions, architecture and evidence classes in the supplied,
+byte-verified manifests.
+
+## Pinned corpus integration
+
+The reusable `tests/verify_wormhole_corpus.sh` script validates the adapter
+and canonical verifier against all five archived Wormhole versions. Because the
+binary corpus lives in the private `metux/wormhole-0` repository, the end-to-end
+Actions workflow is hosted there at
+`.github/workflows/verify-nv-abi-check.yml`. It checks out this public tooling
+repository at a reviewed, immutable commit and verifies the private `nvidia/`
+subtree. It runs only from trusted Wormhole `master`, never from an untrusted
+pull request; no private read token is exposed to this public repository's PR
+workflows. The runner retains no artifacts and copies no proprietary binaries
+into `nv-abi-check`. Update the tooling commit pin only as a reviewed change.
+The script can also be run locally with `WORMHOLE_CORPUS_ROOT` pointing to a
+Wormhole checkout.
+
+## Corpus status
+
+The compatibility adapter supports the five archived producer manifests:
+340.108, 390.157, 470.256.02, 550.142 and 570.133.07. Their 37 module blobs
+have been independently re-read and SHA-256 verified in the separate Wormhole
+corpus. The producer manifests do not record source package SHA-256 or expected
+package module counts, so package-wide completeness remains unknown. The
+proprietary binaries are not included here.
 
 ## License
 
-Tooling: AGPL-3.0-or-later. No NVIDIA binaries are stored here.
+GNU Affero General Public License, version 3 or (at your option) any later
+version. See [LICENSE](LICENSE).
