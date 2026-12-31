@@ -80,12 +80,12 @@ for i in "${!versions[@]}"; do
     : > "$staged_dir/.extracted"
 
     mapfile -t manifest_modules < <(jq -r '.modules[].module' "$source_manifest" | sort)
-    mapfile -t actual_modules < <(find "$source_dir" -mindepth 1 -maxdepth 1 -type f -name '*.so*' -printf '%f\\n' | sort)
+    mapfile -t actual_modules < <(find "$source_dir" -mindepth 1 -maxdepth 1 -type f -name '*.so*' -printf '%f\n' | sort)
     [[ "${#manifest_modules[@]}" -eq "${#actual_modules[@]}" ]] || {
         echo "$version: source manifest lists ${#manifest_modules[@]} modules, directory contains ${#actual_modules[@]} regular .so* files" >&2
         exit 5
     }
-    diff -u <(printf '%s\\n' "${manifest_modules[@]}") <(printf '%s\\n' "${actual_modules[@]}") || {
+    diff -u <(printf '%s\n' "${manifest_modules[@]}") <(printf '%s\n' "${actual_modules[@]}") || {
         echo "$version: source manifest inventory differs from archived module files" >&2
         exit 5
     }
