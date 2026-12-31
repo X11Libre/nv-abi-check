@@ -146,6 +146,27 @@ jq -n --arg date "2026-12-29T00:00:00Z" '{
 }' > "$VERSION_DIR/source.json"
 NVIDIA_DEST="$CORPUS" "$ROOT/producer/manifest.sh" 999.999
 MANIFEST="$VERSION_DIR/manifest.json"
+# Large real-world string tables must not be passed through argv to jq.
+LARGE_CORPUS="$TMP/large-corpus"
+LARGE_VERSION="$LARGE_CORPUS/Linux-x86_64/999.101"
+mkdir -p "$LARGE_VERSION"
+python3 - "$TMP/large-string.c" <<'PY'
+import sys
+with open(sys.argv[1], "w", encoding="ascii") as stream:
+    stream.write('const char large_string[] = "')
+    stream.write("L" * 200000)
+    stream.write('";\n')
+PY
+gcc -shared -fPIC -Wl,--build-id=sha1 -o "$LARGE_VERSION/nvidia_drv.so" "$TMP/large-string.c"
+touch "$LARGE_VERSION/.extracted"
+NVIDIA_DEST="$LARGE_CORPUS" "$ROOT/producer/manifest.sh" --stdout 999.101 > "$TMP/large-manifest.json" 2> "$TMP/large-export.log"
+jq -e 'any(.modules[0].string_candidates[]; length >= 200000)' "$TMP/large-manifest.json" >/dev/null &&
+    ok "producer handles a 200 KiB printable string without argv overflow" ||
+    bad "producer large-string table handling"
+"$ROOT/consumer/verify.py" "$TMP/large-manifest.json" "$LARGE_CORPUS" >/dev/null 2>&1 &&
+    ok "large-string producer manifest passes canonical verification" ||
+    bad "large-string manifest verification"
+
 OUTPUT_DIR="$TMP/manifest-output"
 mkdir -p "$OUTPUT_DIR"
 cp "$CORPUS/Linux-x86_64/manifest_index.json" "$TMP/index-before-output.json"
