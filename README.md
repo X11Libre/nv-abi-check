@@ -188,12 +188,13 @@ untrusted pull request; no private read token is exposed to this public
 repository's PR workflows. The runner retains no artifacts and copies no
 proprietary binaries into `nv-abi-check`.
 
-The complete private corpus run passed **37/37 module records** across 340.108,
-390.157, 470.256.02, 550.142 and 570.133.07. The compatibility adapter
-preserves each source manifest; the enrichment step independently verifies
-every module's SHA-256/size and records ELF identity plus GNU build-ID presence
-or checked absence; the verifier then rechecks those fields. Package-wide
-completeness remains unknown and source package SHA-256 is absent.
+An earlier complete private corpus run passed **37/37 module records** across
+340.108, 390.157, 470.256.02, 550.142 and 570.133.07 using the adapter,
+verifier and producer export. This PR updates the trusted corpus script to add
+the separate byte-verified enrichment step between adapter and verifier, and
+to assert ELF identity/build-ID metadata on both enriched manifests and fresh
+producer exports. The updated 37-module path still requires a new private run.
+Package-wide completeness remains unknown and source package SHA-256 is absent.
 
 The script can also be run locally with `WORMHOLE_CORPUS_ROOT` pointing to a
 Wormhole checkout. Update the tooling commit pin only as a reviewed change.
