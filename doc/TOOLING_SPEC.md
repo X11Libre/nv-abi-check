@@ -446,7 +446,7 @@ The standalone implementation is acceptable when:
 8. Tests cover the required positive, negative, malformed, and incomplete-corpus cases.
 9. Documentation clearly states the exact versions and artifacts tested.
 10. The legacy compatibility adapter remains a pure mapping; optional ELF enrichment verifies exact module bytes before adding observed metadata and writes a separate manifest.
-10. 340.108 coverage is reported only for the exact uploaded modules; the four module SHA-256 values are independently verified, and the canonical verifier must reproduce those results after normalization. No package-wide completeness claim is made without an expected inventory.
+11. 340.108 coverage is reported only for the exact uploaded modules; the four module SHA-256 values are independently verified, and the canonical verifier must reproduce those results after normalization. No package-wide completeness claim is made without an expected inventory.
 
 ## 9. Corpus status (updated 2026-12-30)
 
@@ -462,7 +462,7 @@ layout, which is not the canonical schema v2 layout. The producer version is
 not a manifest schema version. The compatibility adapter described in
 §4.4.1 applies to all five manifests, not only 340.108.
 
-The standalone implementation is in `X11Libre/nv-abi-check`, Draft PR #1.
+The standalone implementation is in `X11Libre/nv-abi-check`. Follow-up PR #3 adds byte-verified ELF metadata enrichment; its public and private-corpus validation status is tracked in `doc/BLOCKER.md` and the live pull request.
 The current implementation, CI, and independent-review status are tracked
 in `doc/BLOCKER.md` and the live pull request. This specification defines the
 normative tooling contract; it does not duplicate mutable branch-status data.
