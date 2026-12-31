@@ -55,13 +55,13 @@ Unknown or incomplete corpus coverage must never be treated as a definitive no-h
 
 ## 5. Current corpus limitations and verified state
 
-The private Wormhole corpus covers 340.108, 390.157, 470.256.02, 550.142 and 570.133.07: 37 modules in total (4 + 8 + 7 + 8 + 10). All 37 archived module blobs match their recorded byte sizes and SHA-256 hashes. The producer export and canonical verifier were exercised against all 37 modules successfully.
+The private Wormhole corpus covers 340.108, 390.157, 470.256.02, 550.142 and 570.133.07: 37 modules in total (4 + 8 + 7 + 8 + 10). An earlier run verified all 37 archived module byte sizes and SHA-256 hashes and exercised producer export plus canonical verification.
 
 This proves consistency of the archived blobs with their manifests and successful parsing/normalization. It does **not** prove that the original NVIDIA packages were fully extracted or establish package provenance:
 
 - No source-package SHA-256 is recorded.
 - Expected package module counts/inventories are absent, so package-wide completeness remains unknown.
-- Normalized manifests do not currently pin per-module ELF identity/build IDs as expected metadata, although the verifier independently parses ELF headers and checks class, endianness and machine against the declared architecture.
+- The stored producer manifests omit per-module ELF identity/build IDs. PR #3 adds a separate byte-verified enrichment step and updates the trusted corpus script to run adapter → enrich → verifier. The new path must pass a fresh private 37-module run before being treated as empirically validated.
 - The corpus is private and does not yet have a published immutable snapshot/distribution contract for Xserver CI.
 
 340.108 targeted DDX evidence is available: the exact `nvidia_drv.so` blob is ELF64/x86-64 and static analysis confirms `fbGetGCPrivateKey` and `wfbGetGCPrivateKey` lookup callsites passed to `LoaderSymbol`. This does not prove the returned pointers are invoked and is not a full symbol sweep.
