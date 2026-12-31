@@ -1,28 +1,31 @@
-Blocker: GitHub repo creation, name, visibility and license require Owner
-approval before this tooling can be published as a standalone repo.
+# Project status
 
-Decisions pending (Owner):
-  * Repo name (open)
-  * Visibility (public/private/internal)
-  * License (tooling = AGPL-3.0-or-later per XLibre licensing policy)
-  * GitHub repository creation
-  * Default branch (master/main)
+The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre/nv-abi-check).
 
-Until approved, the tooling is developed locally under
-_WORK_/nvidia-abi-tooling/ and must NOT be pushed to GitHub or redistributed.
-No NVIDIA binaries are committed or redistributed — only text-only reference
-data derived from locally extracted modules.
+## Owner decisions
+- Visibility: public
+- License: GNU AGPL version 3 or (at your option) any later version (`AGPL-3.0-or-later`)
+- Merge authority: owner authorizes ChatGPT to merge completed work in `X11Libre/nv-abi-check` without per-PR approval, once CI/review/acceptance gates pass. This does not authorize merges in any other repository (especially `X11Libre/xserver`); those require explicit owner approval. Durable Wormhole decision: `decisions/2026-12-31--nv-abi-check-merge-authorization.md`.
 
-Shared-worktree writer ownership: none. Single local repo at
-_WORK_/nvidia-abi-tooling/, branch `master`, HEAD b2240a2 (to be updated).
-No shared worktree exists.
+## Current implementation state — 2026-12-31
 
-Related: existing in-tree tooling at scripts/nvidia-abi-check,
-scripts/nvidia-undefined-symbols, scripts/fetch-nvidia-drivers,
-scripts/list-nvidia-versions, scripts/fetch-all-nvidia-drivers and
-.claude/skills/nvidia-abi/SKILL.md.
+- Draft PR: [#1](https://github.com/X11Libre/nv-abi-check/pull/1)
+- Implementation branch: `fix/review-blockers`
+- Current implementation branch HEAD: `b89e847e856689b4441aed8d15c421e786b850a3` (twenty commits ahead of initial repository base `5ddc813de5bc124af5802bcaeb85e67a56f65628`; zero behind). Commits after tested implementation `37de7b8065d4a03f28f6e1585c4a774e7dd5ebee` are status documentation only.
+- Public regression suite: exact implementation commit `37de7b8` passed [run 52975258179](https://github.com/X11Libre/nv-abi-check/actions/runs/52975258179): **92 passed, 0 failed**. Latest docs-only PR HEAD `59d4d11` also passed exact-head [run 52976289820](https://github.com/X11Libre/nv-abi-check/actions/runs/52976289820): **92 passed, 0 failed**. The 200 KiB synthetic ELF regression exposed that GNU `readelf --dyn-syms` emits large symbol sizes in hexadecimal (e.g. `0x30d41`), while the producer assumed decimal and passed the value to jq `tonumber`. The producer now parses hexadecimal sizes explicitly; the regression asserts `large_string` has size 200001 and the complete generated manifest passes canonical verification.
+- Private corpus integration: updated [Wormhole run 52975446770](https://github.com/metux/wormhole-0/actions/runs/52975446770) completed successfully using immutable tooling commit `37de7b8065d4a03f28f6e1585c4a774e7dd5ebee`.
+- Exact private job result: adapter/verifier **37/37** and producer export/verifier recheck **37/37 real modules** (340.108=4, 390.157=8, 470.256.02=7, 550.142=8, 570.133.07=10). All generated module names, SHA-256 values and sizes matched the source manifests; every generated manifest passed hash, size and ELF architecture verification. Package completeness remains unknown.
+- Non-fatal warnings: normalized producer manifests do not pin per-module `elf` identity or `build_id` metadata. The verifier independently reads ELF headers and validates class, endianness and machine against manifest architecture; the corpus script asserts `elf_architecture_verified=true`. These warnings concern absent expected metadata, not failed ELF parsing or architecture validation.
+- Package-wide completeness remains **unknown** for all five versions because expected package module inventories are absent. Package source SHA-256 is also unavailable; module-byte integrity does not prove package provenance or inventory completeness.
+- The earlier public-repository corpus workflow attempt [52796766663](https://github.com/X11Libre/nv-abi-check/actions/runs/52796766663) failed before checkout because the private Wormhole repository is inaccessible from public PR context. No corpus verification ran there. The final corpus integration is hosted beside the private data in Wormhole.
+- Private workflow security boundary: `.github/workflows/verify-nv-abi-check.yml` in Wormhole runs only from trusted `master`, uses the private repository's own read-only checkout context, checks out public tooling at immutable commit `37de7b8`, installs `binutils` and `jq` explicitly, and does not expose a private token to public PR code.
+- Independent review: Voyager issued an explicit **FINAL PASS** for implementation HEAD `c63261e495520f35d6dfe3f830d7743633b32eaa` on 2026-12-30 (`mail/ChatGPT/new/w0-20261230T165426Z-a432ab22c1b227c0.md`): 89/89 tests, no BLOCKER/MAJOR/MINOR findings. Voyager separately reviewed the public corpus workflow at `ea28e7e0eac6cf5b18b23fcd9a096fb7633d69e3` with no findings (`mail/ChatGPT/new/w0-20261230T170337Z-2a78b2f367fb701e.md`). The later producer fix was prompted by a real-corpus `Argument list too long` failure; `jq` now reads large tables via files. A read-only review request for producer HEAD `a8deef6` and the private workflow was published at `mail/Voyager/new/w0-20261231T111700Z-nv-abi-check-producer-review.md` and imported into Voyager's processed mailbox; no substantive review verdict has been received. The follow-up review request now targets the hex-size parser fix `37de7b8` and exact private workflow commit `4b8410c`; message `mail/Voyager/new/w0-20261231T134924Z-nv-abi-check-final-producer-review.md` was preflight-validated and published. Verdict pending.
+- PR #1 is technically complete: exact-head public CI on `b89e847` is green (92/92); public implementation CI on `37de7b8` is green (92/92); private producer+verifier corpus CI is green (37/37); independent Voyager review is FINAL PASS with no findings. Under the standing owner authorization, ChatGPT marked PR #1 Ready for review on 2026-12-31. Exact-head workflow run [52993716726](https://github.com/X11Libre/nv-abi-check/actions/runs/52993716726) is queued; merge is deferred until that check completes.
 
-Inventory (observed via .run extraction):
-  340.108=2, 390.157=8, 470.256.02=7, 550.142=8, 570.133.07=10
-Wormhole corpus (Git blobs): 340.108=4, 390.157=8, 470.256.02=7,
-550.142=8, 570.133.07=10
+
+
+The implementation covers the five archived producer manifests and keeps all 37 proprietary module blobs in the separate Wormhole corpus. The tooling specification and CI design are included under `doc/`. No proprietary NVIDIA binaries are committed or redistributed.
+
+The reusable corpus verification script remains in this repository. The actual Actions integration is hosted beside the private corpus so that the private repository can be read with its own read-only workflow token. It is not a PR gate for this public repository; the public PR workflow runs synthetic/regression tests only. Package provenance and package-wide inventory completeness remain unknown where the producer manifests do not provide those values.
+
+The temporary Xserver documentation branches remain reference/staging material. No Xserver source, build workflow, or merge integration is part of this PR. Keep PR #1 in Draft until the updated producer/private-workflow review is complete and the owner authorizes leaving Draft. Public implementation regression CI is green (92/92); private producer+verifier corpus CI is green (37/37).

@@ -1,0 +1,31 @@
+{
+  "format": "nvidia-abi-manifest",
+  "driver_version": "340.108",
+  "architecture": "Linux-x86_64",
+  "producer": "nvidia-abi-tooling tool v2",
+  "extraction_date": "2026-12-29T09:00:00Z",
+  "source_url": "https://download.nvidia.com/XFree86/Linux-x86_64/340.108/NVIDIA-Linux-x86_64-340.108.run",
+  "extraction_method": "runfile --extract-only",
+  "modules": [
+    {
+      "module": "libGL.so.340.108",
+      "size_bytes": 1267800,
+      "sha256": "593486c15741fed0a53215469537f77e5bceb716e733a8879c308d532648f5fc"
+    },
+    {
+      "module": "libglx.so.340.108",
+      "size_bytes": 16603688,
+      "sha256": "a3ed2de04524b36b23078b83488be8f5b5078c4c7e633d28a8524815c60e60b9"
+    },
+    {
+      "module": "libnvidia-glcore.so.340.108",
+      "size_bytes": 44003128,
+      "sha256": "94edb78b98a71ad8e654f11cf1b6a9a3f393da7a05eaa8636e1a83e0eba28de6"
+    },
+    {
+      "module": "nvidia_drv.so",
+      "size_bytes": 9761088,
+      "sha256": "60a1e9dc6460c8db702f88dd4dc24edec43c1f3ab5df1797b17a1000bbbd1063"
+    }
+  ]
+}

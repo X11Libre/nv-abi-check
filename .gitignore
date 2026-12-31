@@ -9,7 +9,3 @@ nvidia/
 # Build/test output
 __pycache__/
 *.pyc
-
-# test-generated artifacts
-tests/fixtures/corrupt.json
-tests/fixtures/incomplete.json

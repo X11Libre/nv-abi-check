@@ -1,0 +1,51 @@
+{
+  "format": "nvidia-abi-manifest",
+  "driver_version": "550.142",
+  "architecture": "Linux-x86_64",
+  "producer": "nvidia-abi-tooling tool v2",
+  "extraction_date": "2026-12-29T09:00:00Z",
+  "source_url": "https://download.nvidia.com/XFree86/Linux-x86_64/550.142/NVIDIA-Linux-x86_64-550.142.run",
+  "extraction_method": "runfile --extract-only",
+  "modules": [
+    {
+      "module": "libEGL_nvidia.so.550.142",
+      "size_bytes": 1345696,
+      "sha256": "196b6f7432abe9352dac012122479242ba92c6c69e2d24802d332b306482ee6e"
+    },
+    {
+      "module": "libGL.so.1.7.0",
+      "size_bytes": 649416,
+      "sha256": "061c766638c610baaa0fc54847d3bd844acea206c71787bbd22c3ab8b9e3150c"
+    },
+    {
+      "module": "libGLX_nvidia.so.550.142",
+      "size_bytes": 1203776,
+      "sha256": "9d111051319fee411a6ca74558c0c765c66fc3f1aaf1a0e5a75e4e7a06510059"
+    },
+    {
+      "module": "libglxserver_nvidia.so.550.142",
+      "size_bytes": 13449872,
+      "sha256": "c6c9e1027b5116f2ecd01f5e7ad0b63a0e2ffb1a67c573d1edd549ad6fef45aa"
+    },
+    {
+      "module": "libnvidia-egl-gbm.so.1.1.1",
+      "size_bytes": 22768,
+      "sha256": "623b4d3f5d70ad66b6fd350585e49ae58adf29d371541323250d73e2c155e375"
+    },
+    {
+      "module": "libnvidia-egl-wayland.so.1.1.13",
+      "size_bytes": 69024,
+      "sha256": "acc1d44b1488b6c508d0796fbe1cf23d83761e2dc940768abfbddf21e8d64b32"
+    },
+    {
+      "module": "libnvidia-glcore.so.550.142",
+      "size_bytes": 32464992,
+      "sha256": "06de1d56a09954d510cdc47ee7124503766e1e0e50dafd4bee670d30b9878b59"
+    },
+    {
+      "module": "nvidia_drv.so",
+      "size_bytes": 6644208,
+      "sha256": "a6f3c4ac22d927993d3b87d8341416990243cace0f89031e9b923c1c35d9ad3b"
+    }
+  ]
+}
