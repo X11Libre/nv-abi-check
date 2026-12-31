@@ -132,7 +132,7 @@ NVIDIA_DEST="$PWD/_WORK_/nvidia" producer/manifest.sh --output /tmp/570.133.07.j
 # Normalize an archived Wormhole producer-v2 manifest:
 producer/adapter.sh path/to/manifest.json normalized.json
 # Enrich it from the exact module bytes, then verify the enriched manifest:
-producer/enrich.py normalized.json /path/to/corpus-root enriched.json
+python3 producer/enrich.py normalized.json /path/to/corpus-root enriched.json
 consumer/verify.py enriched.json /path/to/corpus-root
 # Use --version-root only when the supplied corpus root is that version dir.
 
