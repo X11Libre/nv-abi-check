@@ -25,11 +25,13 @@ for i in "${!versions[@]}"; do
     expected=${expected_counts[$i]}
     source="$CORPUS_ROOT/nvidia/$version/manifest.json"
     canonical="$tmp/$version.canonical.json"
+    enriched="$tmp/$version.enriched.json"
     report="$tmp/$version.verify.json"
 
     [[ -f "$source" ]] || { echo "missing Wormhole producer manifest: $source" >&2; exit 5; }
     python3 "$ROOT/producer/adapter.py" "$source" "$canonical"
-    python3 "$ROOT/consumer/verify.py" --json "$canonical" "$CORPUS_ROOT" > "$report"
+    python3 "$ROOT/producer/enrich.py" "$canonical" "$CORPUS_ROOT" "$enriched"
+    python3 "$ROOT/consumer/verify.py" --json "$enriched" "$CORPUS_ROOT" > "$report"
     python3 - "$report" "$canonical" "$version" "$expected" <<'PY'
 import json
 import sys
@@ -50,13 +52,18 @@ if count != expected or summary["modules_verified"] != expected:
 if summary["code"] != 0 or summary["errors"]:
     raise SystemExit(f"{version}: verifier errors: {summary['errors']}")
 if not summary["elf_architecture_verified"]:
+if not all("elf" in module and "build_id" in module for module in manifest["modules"]):
+    raise SystemExit(f"{version}: enrichment omitted checked ELF identity/build-ID metadata")
+if any("ELF identity metadata unavailable" in warning or "build ID was not inspected" in warning
+       for warning in summary["warnings"]):
+    raise SystemExit(f"{version}: verifier still reports uninspected ELF metadata")
     raise SystemExit(f"{version}: ELF architecture was not verified")
 if summary["effective_completeness"] != "unknown":
     raise SystemExit(f"{version}: expected unknown package completeness, got {summary['effective_completeness']!r}")
 provenance = manifest.get("provenance", {})
 if not provenance.get("source_url") or provenance.get("source_sha256"):
     raise SystemExit(f"{version}: expected source URL and explicitly absent package SHA-256")
-print(f"{version}: {count} module(s) verified (SHA-256, size, ELF architecture); package completeness unknown; source package digest unavailable")
+print(f"{version}: {count} module(s) byte-verified and enriched (ELF identity/build ID); package completeness unknown; source package digest unavailable")
 PY
     total=$((total + expected))
 done
