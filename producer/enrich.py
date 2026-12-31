@@ -52,19 +52,25 @@ def module_target(root, relative):
     parts = relative.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise ValueError(f"unsafe module path components: {relative!r}")
-    target = (root / Path(*PurePosixPath(relative).parts)).resolve(strict=True)
+    try:
+        target = (root / Path(*PurePosixPath(relative).parts)).resolve(strict=True)
+    except FileNotFoundError as error:
+        raise RuntimeError(f"module is unavailable: {relative}") from error
     try:
         target.relative_to(root)
     except ValueError as error:
         raise ValueError(f"module path escapes corpus root: {relative}") from error
     if not target.is_file():
-        raise ValueError(f"module is not a regular file: {relative}")
+        raise RuntimeError(f"module is not a regular file: {relative}")
     return target
 
 
 def elf_metadata(path):
-    header = subprocess.run(["readelf", "-h", str(path)], check=True,
-                             capture_output=True, text=True).stdout
+    try:
+        header = subprocess.run(["readelf", "-h", str(path)], check=True,
+                                capture_output=True, text=True).stdout
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"ELF header inspection failed for {path}") from error
     fields = {}
     for line in header.splitlines():
         if ":" in line:
@@ -82,8 +88,11 @@ def elf_metadata(path):
     }
     if any(value is None for value in result.values()):
         raise ValueError(f"incomplete ELF header in {path}")
-    notes = subprocess.run(["readelf", "-n", str(path)], check=True,
-                           capture_output=True, text=True).stdout
+    try:
+        notes = subprocess.run(["readelf", "-n", str(path)], check=True,
+                               capture_output=True, text=True).stdout
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"ELF note inspection failed for {path}") from error
     match = re.search(r"Build ID:\s*([0-9a-fA-F]+)", notes)
     return result, match.group(1).lower() if match else None
 
@@ -160,7 +169,7 @@ def main():
                     f"recorded build ID conflicts with module bytes for {relative}: "
                     f"{entry['build_id']!r} != {build_id!r}")
 
-            entry["elf"] = elf
+            entry["elf"] = {**recorded_elf, **elf}
             entry["build_id"] = build_id
             enriched += 1
 
@@ -177,13 +186,15 @@ def main():
         print("enrich: absent GNU build IDs are recorded explicitly as null")
         print(f"enrich: {source} -> {args.output}")
         return 0
-    except (OSError, UnicodeError, json.JSONDecodeError, ValueError,
-            subprocess.CalledProcessError) as error:
+    except ValueError as error:
         print(f"enrich: {error}", file=sys.stderr)
         return 2
     except RuntimeError as error:
         print(f"enrich: {error}", file=sys.stderr)
         return 3
+    except (OSError, UnicodeError, subprocess.CalledProcessError) as error:
+        print(f"enrich: I/O or ELF inspection failure: {error}", file=sys.stderr)
+        return 5
 
 
 if __name__ == "__main__":
