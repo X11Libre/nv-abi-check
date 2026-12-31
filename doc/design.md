@@ -20,7 +20,12 @@ v2, preserves the original source document, maps
 `driver_version/architecture/extraction_date/module` to
 `version/arch/extracted_at/path`, and does not synthesize missing ELF or
 symbol evidence. Default paths are `nvidia/<version>/<module>`; explicit
-version-directory mode uses the module basename.
+version-directory mode uses the module basename. The separate
+`producer/enrich.py` step can then add ELF identity and build-ID metadata only
+after checking each module's SHA-256 and size against the canonical manifest
+and validating its architecture. A `build_id: null` means the ELF note was
+inspected and no GNU build ID exists; an omitted field means it was not
+inspected.
 
 ## Evidence classes
 
@@ -44,7 +49,9 @@ explicit module selection.
 
 The verifier validates schema, safe relative paths, duplicate paths, module
 availability, byte size, SHA-256, and recorded ELF/build-id metadata. It
-rejects paths escaping the corpus root, including through symlinks.
+rejects paths escaping the corpus root, including through symlinks. Enrichment
+produces a separate manifest and never edits the source manifest or module
+bytes.
 
 Provenance, byte integrity and package completeness are distinct. If
 `modules_expected` is null, effective completeness is unknown even when
