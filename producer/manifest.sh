@@ -185,6 +185,7 @@ for ver in "${versions[@]}"; do
               })),
               string_candidates:($string_candidates | split("\n") | map(select(length > 0))),
               build_id:(if $build_id == "" then null else $build_id end)
+            }' > "$tmp/module.$found.json"
     done
     ((found > 0)) || { echo "[$ver] no selected module files found" >&2; rm -rf "$tmp"; exit 2; }
     for selector in "${module_selectors[@]}"; do
