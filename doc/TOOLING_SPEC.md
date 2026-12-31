@@ -418,6 +418,8 @@ At minimum:
 - malformed JSON, unsupported manifest version, duplicate module paths, absolute paths, and
   path traversal rejected;
 - missing build-ID field reported as not inspected; explicit null accepted only when the exact ELF bytes have no GNU build-ID note;
+- ELF enrichment recomputes module SHA-256/size before inspection, rejects mismatches and conflicting recorded metadata, and leaves the input manifest unchanged;
+- enrichment records a GNU build ID when present and explicit null when inspected but absent; the verifier distinguishes this from a missing/uninspected field;
 - missing source URL/hash reported as provenance warning;
 - unknown expected module count reported as completeness unknown, even when a legacy manifest
   incorrectly stores `complete: true`;
@@ -443,6 +445,7 @@ The standalone implementation is acceptable when:
 7. Machine-readable output is stable and documented.
 8. Tests cover the required positive, negative, malformed, and incomplete-corpus cases.
 9. Documentation clearly states the exact versions and artifacts tested.
+10. The legacy compatibility adapter remains a pure mapping; optional ELF enrichment verifies exact module bytes before adding observed metadata and writes a separate manifest.
 10. 340.108 coverage is reported only for the exact uploaded modules; the four module SHA-256 values are independently verified, and the canonical verifier must reproduce those results after normalization. No package-wide completeness claim is made without an expected inventory.
 
 ## 9. Corpus status (updated 2026-12-30)
