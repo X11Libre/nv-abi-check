@@ -81,7 +81,7 @@ Provenance, byte integrity and package completeness are distinct:
   failure. A recorded source-package hash is metadata; the verifier does not
   download or independently re-hash the runfile. Compare it with an independent
   vendor/distribution checksum before treating it as authenticated provenance.
-- Missing build ID is unavailable metadata, not a hash failure.
+- A missing `build_id` field means the note was not inspected; `build_id: null` means it was inspected and absent, and the verifier checks that absence against the exact module bytes.
 - If `modules_expected` is null, effective package completeness is **unknown**,
   even if a legacy manifest says `complete: true`.
 - A no-hit result with unknown/incomplete module evidence is
