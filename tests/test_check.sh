@@ -159,7 +159,10 @@ with open(sys.argv[1], "w", encoding="ascii") as stream:
 PY
 gcc -shared -fPIC -Wl,--build-id=sha1 -o "$LARGE_VERSION/nvidia_drv.so" "$TMP/large-string.c"
 touch "$LARGE_VERSION/.extracted"
-NVIDIA_DEST="$LARGE_CORPUS" "$ROOT/producer/manifest.sh" --stdout 999.101 > "$TMP/large-manifest.json" 2> "$TMP/large-export.log"
+if ! NVIDIA_DEST="$LARGE_CORPUS" "$ROOT/producer/manifest.sh" --stdout 999.101 > "$TMP/large-manifest.json" 2> "$TMP/large-export.log"; then
+    cat "$TMP/large-export.log" >&2
+    bad "producer large-string export failed"
+fi
 jq -e 'any(.modules[0].string_candidates[]; length >= 200000)' "$TMP/large-manifest.json" >/dev/null &&
     ok "producer handles a 200 KiB printable string without argv overflow" ||
     bad "producer large-string table handling"
