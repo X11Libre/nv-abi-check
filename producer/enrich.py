@@ -84,7 +84,7 @@ def elf_metadata(path):
         raise ValueError(f"incomplete ELF header in {path}")
     notes = subprocess.run(["readelf", "-n", str(path)], check=True,
                            capture_output=True, text=True).stdout
-    match = re.search(r"Build ID:\\s*([0-9a-fA-F]+)", notes)
+    match = re.search(r"Build ID:\s*([0-9a-fA-F]+)", notes)
     return result, match.group(1).lower() if match else None
 
 
@@ -162,12 +162,12 @@ def main():
 
         validate(document, read_json(schema_path), "enriched manifest")
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="\\n",
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="\n",
                                          dir=args.output.parent, prefix=f".{args.output.name}.",
                                          delete=False) as stream:
             temporary = Path(stream.name)
             json.dump(document, stream, indent=2, sort_keys=True)
-            stream.write("\\n")
+            stream.write("\n")
         os.replace(temporary, args.output)
         print(f"enrich: verified byte size/SHA-256 and recorded ELF identity/build ID for {enriched} module(s)")
         print("enrich: absent GNU build IDs are recorded explicitly as null")
