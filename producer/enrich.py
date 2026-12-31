@@ -149,8 +149,12 @@ def main():
                     elf["endianness"] != expected_endianness or
                     expected_machine not in elf["machine"]):
                 raise RuntimeError(f"ELF identity does not match {document['arch']} for {relative}: {elf}")
-            if entry.get("elf") is not None and entry.get("elf") != elf:
-                raise RuntimeError(f"recorded ELF identity conflicts with module bytes for {relative}")
+            recorded_elf = entry.get("elf") or {}
+            for key in ("class", "endianness", "machine", "type"):
+                if key in recorded_elf and recorded_elf[key] != elf[key]:
+                    raise RuntimeError(
+                        f"recorded ELF {key} conflicts with module bytes for {relative}: "
+                        f"{recorded_elf[key]!r} != {elf[key]!r}")
             if "build_id" in entry and entry["build_id"] != build_id:
                 raise RuntimeError(
                     f"recorded build ID conflicts with module bytes for {relative}: "
