@@ -275,7 +275,7 @@ document. Legacy manifests can be enriched in a separate, explicit step using
 the exact module corpus:
 
 ```sh
-producer/enrich.py normalized.json /path/to/corpus-root enriched.json
+python3 producer/enrich.py normalized.json /path/to/corpus-root enriched.json
 ```
 
 The enrichment step must:
