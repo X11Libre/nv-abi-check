@@ -11,9 +11,9 @@ The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre
 
 ## Current state — 2026-12-31
 
-- **PR #3 open:** [verified ELF metadata enrichment](https://github.com/X11Libre/nv-abi-check/pull/3), branch `feat/verified-elf-metadata`, current head `1a4ca3a4424a4defc5f02ff13a810a85af9e6ca3`. Exact-head public CI run [53050100863](https://github.com/X11Libre/nv-abi-check/actions/runs/53050100863) is queued; no merge performed yet.
+- **PR #3 open:** [verified ELF metadata enrichment](https://github.com/X11Libre/nv-abi-check/pull/3), branch `feat/verified-elf-metadata`, current head `d5ed18e962b7e3aca516f5ac6efcad39664a3769`. Exact-head public CI run [53051221312](https://github.com/X11Libre/nv-abi-check/actions/runs/53051221312) is pending; no merge performed yet.
 - **PR #1 merged:** [canonicalize manifests and verify NVIDIA ABI coverage](https://github.com/X11Libre/nv-abi-check/pull/1) was marked Ready and squash-merged on 2026-12-31 22:12:22Z under the standing authorization.
-- Merge commit and current `master` HEAD at this status update: `bef4ecf416e84446c4d9e47f4dbedfd155f87501`.
+- PR #2 also merged: [refresh post-merge ABI checker status](https://github.com/X11Libre/nv-abi-check/pull/2), documentation-only squash merge `fbb98095025da6aa5aee65f2f78384b13f3b276b`. Current `master` HEAD before PR #3: `fbb98095025da6aa5aee65f2f78384b13f3b276b`.
 - Exact PR-head public CI: [run 52994047244](https://github.com/X11Libre/nv-abi-check/actions/runs/52994047244), success, **92 passed / 0 failed**.
 - Post-merge `master` CI: [run 53046594638](https://github.com/X11Libre/nv-abi-check/actions/runs/53046594638), success.
 - Private corpus CI: [Wormhole run 52975446770](https://github.com/metux/wormhole-0/actions/runs/52975446770), success; adapter/verifier **37/37** and producer export/verifier recheck **37/37 real modules** across 340.108 (4), 390.157 (8), 470.256.02 (7), 550.142 (8), and 570.133.07 (10). Generated module names, SHA-256 values and sizes matched the source manifests; ELF architecture checks passed.
