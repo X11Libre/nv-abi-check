@@ -173,17 +173,26 @@ byte-verified manifests.
 ## Pinned corpus integration
 
 The reusable `tests/verify_wormhole_corpus.sh` script validates the adapter
-and canonical verifier against all five archived Wormhole versions. Because the
-binary corpus lives in the private `metux/wormhole-0` repository, the end-to-end
-Actions workflow is hosted there at
+and canonical verifier against all five archived Wormhole versions. The private
+end-to-end Actions workflow is hosted in `metux/wormhole-0` at
 `.github/workflows/verify-nv-abi-check.yml`. It checks out this public tooling
-repository at a reviewed, immutable commit and verifies the private `nvidia/`
-subtree. It runs only from trusted Wormhole `master`, never from an untrusted
-pull request; no private read token is exposed to this public repository's PR
-workflows. The runner retains no artifacts and copies no proprietary binaries
-into `nv-abi-check`. Update the tooling commit pin only as a reviewed change.
+repository at an immutable implementation commit and verifies the private
+`nvidia/` subtree. It runs only from trusted Wormhole `master`, never from an
+untrusted pull request; no private read token is exposed to this public
+repository's PR workflows. The runner retains no artifacts and copies no
+proprietary binaries into `nv-abi-check`.
+
+The first complete private run, [52840529020](https://github.com/metux/wormhole-0/actions/runs/52840529020),
+passed **37/37 module records** across 340.108, 390.157, 470.256.02, 550.142
+and 570.133.07. SHA-256, byte size and ELF architecture were verified for
+every module. The normalized manifests do not yet pin per-module ELF identity
+or build IDs, so the verifier emits non-fatal warnings for missing expected
+metadata; it still parses the ELF headers and checks class, endianness and
+machine against the manifest architecture. Package-wide completeness remains
+unknown and source package SHA-256 is absent.
+
 The script can also be run locally with `WORMHOLE_CORPUS_ROOT` pointing to a
-Wormhole checkout.
+Wormhole checkout. Update the tooling commit pin only as a reviewed change.
 
 ## Corpus status
 
