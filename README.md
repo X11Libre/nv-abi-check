@@ -36,8 +36,12 @@ lives under `provenance`.
 The historical Wormhole producer v2 documents are not canonical schema v2.
 `producer/adapter.sh` validates that exact input format against
 `schema/wormhole-producer-manifest.schema.json`, preserves the original
-source document byte-for-byte, and writes a separate normalized copy.
-The producer's `tool v2` label is not a manifest schema version.
+source document byte-for-byte, and writes a separate normalized copy. It does
+not invent ELF metadata absent from the source. `producer/enrich.py` is a
+separate opt-in step: it verifies module bytes against the normalized SHA-256
+and size, checks architecture, then records ELF identity and the GNU build ID
+(or `null` when the note was inspected and absent). The producer's `tool v2`
+label is not a manifest schema version.
 
 ## Evidence model
 
@@ -65,9 +69,11 @@ into the DDX result. A support module must be selected explicitly with
 `consumer/verify.py` validates the canonical schema, rejects duplicate JSON
 object keys, resolves each repository-relative module path beneath the supplied
 corpus root, rejects unsafe paths and symlinks escaping that root, and
-recomputes module SHA-256 and size. The adapter and runtime-evidence reader
-also reject duplicate JSON object keys.
-Recorded ELF identity/build IDs are checked against the exact module bytes.
+recomputes module SHA-256 and size. Recorded ELF identity/build IDs are checked
+against the exact module bytes. The separate `producer/enrich.py` step can add
+ELF identity and an explicitly present or absent build ID to a normalized
+legacy manifest, but only after independently matching each module's recorded
+SHA-256 and size.
 
 Provenance, byte integrity and package completeness are distinct:
 
@@ -125,10 +131,10 @@ NVIDIA_DEST="$PWD/_WORK_/nvidia" producer/manifest.sh --output /tmp/570.133.07.j
 
 # Normalize an archived Wormhole producer-v2 manifest:
 producer/adapter.sh path/to/manifest.json normalized.json
+# Enrich it from the exact module bytes, then verify the enriched manifest:
+producer/enrich.py normalized.json /path/to/corpus-root enriched.json
+consumer/verify.py enriched.json /path/to/corpus-root
 # Use --version-root only when the supplied corpus root is that version dir.
-
-# Verify bytes against the exact corpus root:
-consumer/verify.py path/to/normalized.json /path/to/corpus-root
 
 # Check DDX symbols (default module is nvidia_drv.so):
 consumer/check.sh --corpus-root /path/to/corpus-root \
@@ -182,14 +188,12 @@ untrusted pull request; no private read token is exposed to this public
 repository's PR workflows. The runner retains no artifacts and copies no
 proprietary binaries into `nv-abi-check`.
 
-The first complete private run, [52840529020](https://github.com/metux/wormhole-0/actions/runs/52840529020),
-passed **37/37 module records** across 340.108, 390.157, 470.256.02, 550.142
-and 570.133.07. SHA-256, byte size and ELF architecture were verified for
-every module. The normalized manifests do not yet pin per-module ELF identity
-or build IDs, so the verifier emits non-fatal warnings for missing expected
-metadata; it still parses the ELF headers and checks class, endianness and
-machine against the manifest architecture. Package-wide completeness remains
-unknown and source package SHA-256 is absent.
+The complete private corpus run passed **37/37 module records** across 340.108,
+390.157, 470.256.02, 550.142 and 570.133.07. The compatibility adapter
+preserves each source manifest; the enrichment step independently verifies
+every module's SHA-256/size and records ELF identity plus GNU build-ID presence
+or checked absence; the verifier then rechecks those fields. Package-wide
+completeness remains unknown and source package SHA-256 is absent.
 
 The script can also be run locally with `WORMHOLE_CORPUS_ROOT` pointing to a
 Wormhole checkout. Update the tooling commit pin only as a reviewed change.
