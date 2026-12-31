@@ -223,6 +223,8 @@ python3 "$ROOT/producer/enrich.py" "$LEGACY_NO_ELF" "$CORPUS" "$ENRICHED" > "$TM
 jq -e '.modules | all(.[]; has("elf") and has("build_id") and .elf.class == "ELF64" and .elf.endianness == "little" and .elf.machine == "Advanced Micro Devices X86-64" and (.build_id | type == "string"))' "$ENRICHED" >/dev/null && ok "enricher records byte-verified ELF identity and build IDs" || bad "ELF metadata enrichment"
 jq -e 'all(.modules[]; (has("elf") | not) and (has("build_id") | not))' "$LEGACY_NO_ELF" >/dev/null && ok "ELF enrichment leaves original manifest unchanged" || bad "enrichment modified source manifest"
 "$ROOT/consumer/verify.py" "$ENRICHED" "$CORPUS" >/dev/null 2>&1 && ok "enriched legacy manifest passes canonical verification" || bad "enriched manifest verification"
+jq '.modules[0].elf.class = "ELF32"' "$ENRICHED" > "$TMP/conflicting-elf.json"
+expect_rc 3 "enricher rejects conflicting pre-recorded ELF identity" "$ROOT/producer/enrich.py" "$TMP/conflicting-elf.json" "$CORPUS" "$TMP/conflict-output.json"
 
 # A checked absence of a GNU build ID is distinct from metadata that was never inspected.
 NO_BUILDID="$TMP/no-buildid-corpus"
