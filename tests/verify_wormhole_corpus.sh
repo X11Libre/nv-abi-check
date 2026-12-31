@@ -135,6 +135,8 @@ if report["code"] != 0 or report["errors"]:
 if report["modules_verified"] != expected or len(generated["modules"]) != expected:
     raise SystemExit(f"{version}: expected {expected} exported modules, got {len(generated['modules'])}/{report['modules_verified']}")
 if not report["elf_architecture_verified"]:
+if not all("elf" in module and "build_id" in module for module in generated["modules"]):
+    raise SystemExit(f"{version}: producer omitted checked ELF identity/build-ID metadata")
     raise SystemExit(f"{version}: producer output ELF architecture was not verified")
 if report["effective_completeness"] != "unknown":
     raise SystemExit(f"{version}: package completeness must remain unknown")
