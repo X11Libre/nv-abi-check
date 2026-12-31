@@ -163,6 +163,9 @@ if ! NVIDIA_DEST="$LARGE_CORPUS" "$ROOT/producer/manifest.sh" --stdout 999.101 >
     cat "$TMP/large-export.log" >&2
     bad "producer large-string export failed"
 fi
+jq -e 'any(.modules[0].dynamic_symbols[]; .name == "large_string" and .size == 200001)' "$TMP/large-manifest.json" >/dev/null &&
+    ok "producer converts hexadecimal readelf symbol sizes" ||
+    bad "producer hexadecimal dynamic-symbol size conversion"
 jq -e 'any(.modules[0].string_candidates[]; length >= 200000)' "$TMP/large-manifest.json" >/dev/null &&
     ok "producer handles a 200 KiB printable string without argv overflow" ||
     bad "producer large-string table handling"

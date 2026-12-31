@@ -172,7 +172,15 @@ for ver in "${versions[@]}"; do
               elf:{class:$class,endianness:$endianness,machine:$machine,type:$type},
               undefined_imports:($undefined_imports | split("\n") | map(select(length > 0))),
               dynamic_symbols:($dynamic_symbols | split("\n") | map(select(length > 0) | split("\t") | {
-                index:(.[0]|tonumber),value:.[1],size:(.[2]|tonumber),type:.[3],
+                index:(.[0]|tonumber),value:.[1],size:(.[2] |
+                  if startswith("0x") then
+                    (ltrimstr("0x") | explode |
+                      reduce .[] as $digit (0;
+                        . * 16 + (if $digit >= 48 and $digit <= 57 then $digit - 48
+                                  elif $digit >= 65 and $digit <= 70 then $digit - 55
+                                  elif $digit >= 97 and $digit <= 102 then $digit - 87
+                                  else error("invalid hexadecimal ELF size") end)))
+                  else tonumber end),type:.[3],
                 binding:.[4],visibility:.[5],section_index:.[6],name:.[7],defined:(.[6] != "UND")
               })),
               string_candidates:($string_candidates | split("\n") | map(select(length > 0)))
