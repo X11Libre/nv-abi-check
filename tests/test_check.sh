@@ -219,7 +219,7 @@ jq -e '.modules | all(.[]; has("build_id"))' "$MANIFEST" >/dev/null && ok "produ
 LEGACY_NO_ELF="$TMP/legacy-no-elf.json"
 ENRICHED="$TMP/enriched.json"
 jq '(.modules[] |= del(.elf, .build_id))' "$MANIFEST" > "$LEGACY_NO_ELF"
-python3 python3 "$ROOT/producer/enrich.py" "$LEGACY_NO_ELF" "$CORPUS" "$ENRICHED" > "$TMP/enrich.log"
+python3 "$ROOT/producer/enrich.py" "$LEGACY_NO_ELF" "$CORPUS" "$ENRICHED" > "$TMP/enrich.log"
 jq -e '.modules | all(.[]; has("elf") and has("build_id") and .elf.class == "ELF64" and .elf.endianness == "little" and .elf.machine == "Advanced Micro Devices X86-64" and (.build_id | type == "string"))' "$ENRICHED" >/dev/null && ok "enricher records byte-verified ELF identity and build IDs" || bad "ELF metadata enrichment"
 jq -e 'all(.modules[]; (has("elf") | not) and (has("build_id") | not))' "$LEGACY_NO_ELF" >/dev/null && ok "ELF enrichment leaves original manifest unchanged" || bad "enrichment modified source manifest"
 "$ROOT/consumer/verify.py" "$ENRICHED" "$CORPUS" >/dev/null 2>&1 && ok "enriched legacy manifest passes canonical verification" || bad "enriched manifest verification"
@@ -239,7 +239,7 @@ jq -e '.modules[0].build_id == null' "$NO_BUILDID_VERSION/manifest.json" >/dev/n
 NO_BUILDID_LEGACY="$TMP/no-buildid-legacy.json"
 NO_BUILDID_ENRICHED="$TMP/no-buildid-enriched.json"
 jq '(.modules[] |= del(.elf, .build_id))' "$NO_BUILDID_VERSION/manifest.json" > "$NO_BUILDID_LEGACY"
-python3 python3 "$ROOT/producer/enrich.py" "$NO_BUILDID_LEGACY" "$NO_BUILDID" "$NO_BUILDID_ENRICHED" > "$TMP/no-buildid-enrich.log"
+python3 "$ROOT/producer/enrich.py" "$NO_BUILDID_LEGACY" "$NO_BUILDID" "$NO_BUILDID_ENRICHED" > "$TMP/no-buildid-enrich.log"
 jq -e '.modules[0] | has("elf") and has("build_id") and .build_id == null' "$NO_BUILDID_ENRICHED" >/dev/null && ok "enricher records inspected absence of GNU build ID as null" || bad "enricher null build ID"
 "$ROOT/consumer/verify.py" "$NO_BUILDID_ENRICHED" "$NO_BUILDID" >/dev/null 2>&1 && ok "verifier accepts enriched explicit build-ID absence" || bad "enriched null build ID verification"
 
