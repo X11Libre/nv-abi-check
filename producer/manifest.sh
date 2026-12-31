@@ -161,25 +161,33 @@ for ver in "${versions[@]}"; do
         nm -D --undefined-only "$m" 2>/dev/null | awk 'NF {print $NF}' | sort -u > "$und_file" || { echo "[$ver] undefined-symbol scan failed: $m" >&2; rm -rf "$tmp"; exit 5; }
         readelf --dyn-syms --wide "$m" 2>/dev/null | awk '/^[[:space:]]*[0-9]+:/ { idx=$1; sub(/:$/, "", idx); if (NF >= 8) printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", idx,$2,$3,$4,$5,$6,$7,$8 }' > "$dyn_file" || { echo "[$ver] dynamic-symbol scan failed: $m" >&2; rm -rf "$tmp"; exit 5; }
         strings -a -n 1 "$m" 2>/dev/null | sort -u > "$str_file" || { echo "[$ver] string scan failed: $m" >&2; rm -rf "$tmp"; exit 5; }
-        und_json=$(jq -Rs 'split("\n") | map(select(length > 0))' "$und_file")
-        dyn_json=$(jq -Rn '[inputs | split("\t") | {index:(.[0]|tonumber),value:.[1],size:(.[2]|tonumber),type:.[3],binding:.[4],visibility:.[5],section_index:.[6],name:.[7],defined:(.[6] != "UND")}]' < "$dyn_file")
-        str_json=$(jq -Rs 'split("\n") | map(select(length > 0))' "$str_file")
-        elf_json=$(jq -n --arg class "$elf_class" --arg endianness "$endianness" --arg machine "$elf_machine" --arg type "$elf_type" '{class:$class,endianness:$endianness,machine:$machine,type:$type}')
         jq -n --arg path "$rel" --arg sha256 "$sha" --arg build_id "${build_id:-}" \
-            --argjson size_bytes "$size" --argjson undefined_imports "$und_json" \
-            --argjson dynamic_symbols "$dyn_json" --argjson string_candidates "$str_json" --argjson elf "$elf_json" \
-            '{path:$path,sha256:$sha256,size_bytes:$size_bytes,elf:$elf,dynamic_symbols:$dynamic_symbols,undefined_imports:$undefined_imports,string_candidates:$string_candidates} + (if $build_id == "" then {} else {build_id:$build_id} end)' \
+            --argjson size_bytes "$size" --rawfile undefined_imports "$und_file" \
+            --rawfile dynamic_symbols "$dyn_file" --rawfile string_candidates "$str_file" \
+            --arg class "$elf_class" --arg endianness "$endianness" --arg machine "$elf_machine" --arg type "$elf_type" \
+            '{
+              path:$path,
+              sha256:$sha256,
+              size_bytes:$size_bytes,
+              elf:{class:$class,endianness:$endianness,machine:$machine,type:$type},
+              undefined_imports:($undefined_imports | split("\n") | map(select(length > 0))),
+              dynamic_symbols:($dynamic_symbols | split("\n") | map(select(length > 0) | split("\t") | {
+                index:(.[0]|tonumber),value:.[1],size:(.[2]|tonumber),type:.[3],
+                binding:.[4],visibility:.[5],section_index:.[6],name:.[7],defined:(.[6] != "UND")
+              })),
+              string_candidates:($string_candidates | split("\n") | map(select(length > 0)))
+            } + (if $build_id == "" then {} else {build_id:$build_id} end)' \
             > "$tmp/module.$found.json"
     done
     ((found > 0)) || { echo "[$ver] no selected module files found" >&2; rm -rf "$tmp"; exit 2; }
     for selector in "${module_selectors[@]}"; do
         [[ -n "${seen_modules[$selector]:-}" ]] || { echo "[$ver] requested module not found: $selector" >&2; rm -rf "$tmp"; exit 2; }
     done
-    modules_json=$(jq -s 'sort_by(.path)' "$tmp"/module.*.json)
-    manifest=$(jq -n \
+    jq -s 'sort_by(.path)' "$tmp"/module.*.json > "$tmp/modules.json"
+    jq -n \
         --arg ver "$ver" --arg arch "$ARCH" --arg date "$extracted_at" \
         --arg source_url "$source_url" --arg source_sha256 "$source_sha256" \
-        --arg method "$extraction_method" --argjson modules "$modules_json" --argjson found "$found" '
+        --arg method "$extraction_method" --slurpfile modules "$tmp/modules.json" --argjson found "$found" '
         {
           format:"nvidia-abi-manifest",
           schema_version:2,
@@ -187,14 +195,14 @@ for ver in "${versions[@]}"; do
           arch:$arch,
           extracted_at:(if $date == "" then null else $date end),
           producer:"nv-abi-check producer v1",
-          modules:$modules,
+          modules:$modules[0],
           provenance:((if $method == "" then {} else {extraction_method:$method} end) +
             (if $source_url == "" then {} else {source_url:$source_url} end) +
             (if ($source_sha256 | test("^[0-9a-f]{64}$")) then {source_sha256:$source_sha256} else {} end)),
           completeness:{modules_found:$found,modules_expected:null,complete:null}
-        }')
+        }' > "$tmp/manifest.json"
     if ((stdout_output)); then
-        printf '%s\n' "$manifest"
+        cat "$tmp/manifest.json"
         echo "[$ver] canonical manifest written to stdout ($found module(s); completeness unknown)" >&2
     elif [[ -n "$output_file" ]]; then
         output_dir=$(dirname -- "$output_file")
@@ -203,7 +211,7 @@ for ver in "${versions[@]}"; do
         mkdir -p -- "$output_dir"
         [[ ! -L "$output_file" && ! -d "$output_file" ]] || { echo "refusing symlink or directory manifest output: $output_file" >&2; rm -rf "$tmp"; exit 3; }
         output_tmp=$(mktemp "$output_dir/.$output_name.XXXXXX") || { echo "cannot create output file beside $output_file" >&2; rm -rf "$tmp"; exit 5; }
-        if ! printf '%s\n' "$manifest" > "$output_tmp" || ! mv -f -- "$output_tmp" "$output_file"; then
+        if ! cat "$tmp/manifest.json" > "$output_tmp" || ! mv -f -- "$output_tmp" "$output_file"; then
             rm -f -- "$output_tmp"
             echo "cannot write manifest output: $output_file" >&2
             rm -rf "$tmp"
@@ -212,7 +220,7 @@ for ver in "${versions[@]}"; do
         echo "[$ver] canonical manifest -> $output_file ($found module(s); completeness unknown)" >&2
     else
         [[ ! -L "$vdir/manifest.json" ]] || { echo "[$ver] refusing symlink manifest output: $vdir/manifest.json" >&2; rm -rf "$tmp"; exit 3; }
-        printf '%s\n' "$manifest" > "$vdir/manifest.json"
+        cat "$tmp/manifest.json" > "$vdir/manifest.json"
         echo "[$ver] canonical manifest -> $vdir/manifest.json ($found module(s); completeness unknown)"
     fi
     processed=$((processed + 1))
