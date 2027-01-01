@@ -42,11 +42,19 @@ def load_ddx_manifest(path, module_name):
     version = manifest.get("version", manifest.get("driver_version"))
     if not isinstance(version, str) or not version:
         raise ValueError(f"{path}: manifest has no driver version")
+    arch = manifest.get("arch", manifest.get("architecture"))
+    if not isinstance(arch, str) or not arch:
+        raise ValueError(f"{path}: manifest has no architecture")
+    sha256 = entry.get("sha256")
+    if not isinstance(sha256, str) or len(sha256) != 64 or any(
+        char not in "0123456789abcdef" for char in sha256
+    ):
+        raise ValueError(f"{path}: {module_name}: missing or invalid lowercase SHA-256")
     return {
         "version": version,
-        "arch": manifest.get("arch", manifest.get("architecture")),
+        "arch": arch,
         "module": module_name,
-        "sha256": entry.get("sha256"),
+        "sha256": sha256,
         "dynamic_symbol_count": len(dynamic_symbols),
         "undefined_imports": set(imports),
         "string_candidates": set(strings),
@@ -58,6 +66,12 @@ def build_report(paths, module_name="nvidia_drv.so"):
     versions = [record["version"] for record in records]
     if len(versions) != len(set(versions)):
         raise ValueError("manifest versions must be unique")
+    architectures = {record["arch"] for record in records}
+    if len(architectures) != 1:
+        raise ValueError(
+            "all manifests must use the same architecture; got "
+            + ", ".join(sorted(architectures))
+        )
 
     import_union = set().union(*(record["undefined_imports"] for record in records))
     result = []
