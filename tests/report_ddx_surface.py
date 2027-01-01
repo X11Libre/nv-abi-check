@@ -5,7 +5,6 @@
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -69,12 +68,10 @@ def build_report(paths, module_name="nvidia_drv.so"):
             other["undefined_imports"] for other in records
             if other["version"] != record["version"]
         ))
-        candidates = sorted(
+        exact_candidates = sorted(symbol for symbol in import_union if symbol in strings)
+        embedded_candidates = sorted(
             symbol for symbol in import_union
-            if any(symbol in literal for literal in strings)
-        )
-        cross_version_candidates = sorted(
-            symbol for symbol in candidates if symbol not in imports
+            if any(symbol in literal and literal != symbol for literal in strings)
         )
         result.append({
             "version": record["version"],
@@ -85,7 +82,14 @@ def build_report(paths, module_name="nvidia_drv.so"):
             "undefined_import_count": len(imports),
             "string_candidate_count": len(strings),
             "import_names_unique_to_version": sorted(imports - other_imports),
-            "cross_version_import_name_string_candidates": cross_version_candidates,
+            "exact_import_name_string_candidates": exact_candidates,
+            "embedded_import_name_string_candidates": embedded_candidates,
+            "cross_version_exact_string_candidates": sorted(
+                symbol for symbol in exact_candidates if symbol not in imports
+            ),
+            "cross_version_embedded_string_candidates": sorted(
+                symbol for symbol in embedded_candidates if symbol not in imports
+            ),
         })
 
     return {
@@ -127,12 +131,15 @@ def main():
                 f"imports={item['undefined_import_count']} "
                 f"strings={item['string_candidate_count']} "
                 f"version-only-imports={len(item['import_names_unique_to_version'])} "
-                f"cross-version-string-candidates={len(item['cross_version_import_name_string_candidates'])}"
+                f"cross-version-exact={len(item['cross_version_exact_string_candidates'])} "
+                f"cross-version-embedded={len(item['cross_version_embedded_string_candidates'])}"
             )
             for symbol in item["import_names_unique_to_version"]:
                 print(f"  import-only: {symbol}")
-            for symbol in item["cross_version_import_name_string_candidates"]:
-                print(f"  string-candidate: {symbol}")
+            for symbol in item["cross_version_exact_string_candidates"]:
+                print(f"  exact-string-candidate: {symbol}")
+            for symbol in item["cross_version_embedded_string_candidates"]:
+                print(f"  embedded-string-candidate: {symbol}")
         print("String candidates are heuristic; they do not prove runtime lookup or invocation.")
     return 0
 
