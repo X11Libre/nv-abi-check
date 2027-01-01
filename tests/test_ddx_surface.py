@@ -22,7 +22,7 @@ class DdxSurfaceReportTests(unittest.TestCase):
         manifest = {
             "format": "nvidia-abi-manifest",
             "version": version,
-            "arch": "Linux-x86_64",
+            "arch": getattr(self, "test_arch", "Linux-x86_64"),
             "modules": [{
                 "path": "nvidia_drv.so",
                 "sha256": "a" * 64,
@@ -58,6 +58,21 @@ class DdxSurfaceReportTests(unittest.TestCase):
         second = self.write_manifest("340.108", ["two"], ["two"])
         with self.assertRaisesRegex(ValueError, "versions must be unique"):
             build_report([first, second])
+
+    def test_rejects_mixed_architectures(self):
+        first = self.write_manifest("340.108", ["one"], ["one"])
+        self.test_arch = "Linux-aarch64"
+        second = self.write_manifest("390.157", ["two"], ["two"])
+        with self.assertRaisesRegex(ValueError, "same architecture"):
+            build_report([first, second])
+
+    def test_rejects_invalid_module_hash(self):
+        path = self.write_manifest("340.108", ["one"], ["one"])
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["modules"][0]["sha256"] = "not-a-hash"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "invalid lowercase SHA-256"):
+            build_report([path])
 
     def test_rejects_missing_ddx_module(self):
         path = self.write_manifest("340.108", ["one"], ["one"])
