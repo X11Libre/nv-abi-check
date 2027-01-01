@@ -214,6 +214,41 @@ PY
 expect_rc 2 "verifier rejects duplicate JSON keys in canonical manifests" "$ROOT/consumer/verify.py" "$TMP/duplicate-manifest.json" "$CORPUS"
 jq -e '.modules | all(.[]; (.dynamic_symbols | type == "array") and (.dynamic_symbols | length > 0))' "$MANIFEST" >/dev/null && ok "producer retains complete dynamic-symbol metadata" || bad "dynamic-symbol inventory"
 jq -e '.modules | all(.[]; has("build_id"))' "$MANIFEST" >/dev/null && ok "producer records available ELF build IDs" || bad "build-id inventory"
+
+# The legacy adapter does not invent ELF metadata; enrich it only after verifying exact module bytes.
+LEGACY_NO_ELF="$TMP/legacy-no-elf.json"
+ENRICHED="$TMP/enriched.json"
+jq '(.modules[] |= del(.elf, .build_id))' "$MANIFEST" > "$LEGACY_NO_ELF"
+python3 "$ROOT/producer/enrich.py" "$LEGACY_NO_ELF" "$CORPUS" "$ENRICHED" > "$TMP/enrich.log"
+jq -e '.modules | all(.[]; has("elf") and has("build_id") and .elf.class == "ELF64" and .elf.endianness == "little" and .elf.machine == "Advanced Micro Devices X86-64" and (.build_id | type == "string"))' "$ENRICHED" >/dev/null && ok "enricher records byte-verified ELF identity and build IDs" || bad "ELF metadata enrichment"
+jq -e 'all(.modules[]; (has("elf") | not) and (has("build_id") | not))' "$LEGACY_NO_ELF" >/dev/null && ok "ELF enrichment leaves original manifest unchanged" || bad "enrichment modified source manifest"
+"$ROOT/consumer/verify.py" "$ENRICHED" "$CORPUS" >/dev/null 2>&1 && ok "enriched legacy manifest passes canonical verification" || bad "enriched manifest verification"
+jq '.modules[0].elf.class = "ELF32"' "$ENRICHED" > "$TMP/conflicting-elf.json"
+expect_rc 3 "enricher rejects conflicting pre-recorded ELF identity" python3 "$ROOT/producer/enrich.py" "$TMP/conflicting-elf.json" "$CORPUS" "$TMP/conflict-output.json"
+
+# A checked absence of a GNU build ID is distinct from metadata that was never inspected.
+NO_BUILDID="$TMP/no-buildid-corpus"
+NO_BUILDID_VERSION="$NO_BUILDID/Linux-x86_64/999.998"
+mkdir -p "$NO_BUILDID_VERSION"
+printf 'int no_build_id(void) { return 1; }\n' > "$TMP/no-buildid.c"
+gcc -shared -fPIC -Wl,--build-id=none -o "$NO_BUILDID_VERSION/nvidia_drv.so" "$TMP/no-buildid.c"
+touch "$NO_BUILDID_VERSION/.extracted"
+NVIDIA_DEST="$NO_BUILDID" "$ROOT/producer/manifest.sh" 999.998 > "$TMP/no-buildid-export.log" 2>&1
+jq -e '.modules[0].build_id == null' "$NO_BUILDID_VERSION/manifest.json" >/dev/null && ok "producer records a checked missing build ID as null" || bad "explicit missing build ID"
+"$ROOT/consumer/verify.py" "$NO_BUILDID_VERSION/manifest.json" "$NO_BUILDID" >/dev/null 2>&1 && ok "verifier accepts an explicitly absent build ID" || bad "null build ID verification"
+NO_BUILDID_LEGACY="$TMP/no-buildid-legacy.json"
+NO_BUILDID_ENRICHED="$TMP/no-buildid-enriched.json"
+jq '(.modules[] |= del(.elf, .build_id))' "$NO_BUILDID_VERSION/manifest.json" > "$NO_BUILDID_LEGACY"
+python3 "$ROOT/producer/enrich.py" "$NO_BUILDID_LEGACY" "$NO_BUILDID" "$NO_BUILDID_ENRICHED" > "$TMP/no-buildid-enrich.log"
+jq -e '.modules[0] | has("elf") and has("build_id") and .build_id == null' "$NO_BUILDID_ENRICHED" >/dev/null && ok "enricher records inspected absence of GNU build ID as null" || bad "enricher null build ID"
+"$ROOT/consumer/verify.py" "$NO_BUILDID_ENRICHED" "$NO_BUILDID" >/dev/null 2>&1 && ok "verifier accepts enriched explicit build-ID absence" || bad "enriched null build ID verification"
+
+CORRUPT_ROOT="$TMP/enrich-corrupt"
+mkdir -p "$CORRUPT_ROOT/Linux-x86_64/999.999"
+cp "$VERSION_DIR"/*.so "$CORRUPT_ROOT/Linux-x86_64/999.999/"
+printf x >> "$CORRUPT_ROOT/Linux-x86_64/999.999/nvidia_drv.so"
+expect_rc 3 "enricher rejects module bytes that do not match the manifest SHA-256" python3 "$ROOT/producer/enrich.py" "$LEGACY_NO_ELF" "$CORRUPT_ROOT" "$TMP/corrupt-enriched.json"
+
 jq -e '.modules[] | select(.path | endswith("nvidia_drv.so")) | (.string_candidates | index("q") != null)' "$MANIFEST" >/dev/null && ok "producer retains one-character printable strings" || bad "short string inventory"
 jq -e '.provenance | has("extraction_method") | not' "$MANIFEST" >/dev/null && ok "producer does not invent an extraction method" || bad "extraction method provenance"
 

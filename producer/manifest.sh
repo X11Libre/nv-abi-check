@@ -183,9 +183,9 @@ for ver in "${versions[@]}"; do
                   else tonumber end),type:.[3],
                 binding:.[4],visibility:.[5],section_index:.[6],name:.[7],defined:(.[6] != "UND")
               })),
-              string_candidates:($string_candidates | split("\n") | map(select(length > 0)))
-            } + (if $build_id == "" then {} else {build_id:$build_id} end)' \
-            > "$tmp/module.$found.json"
+              string_candidates:($string_candidates | split("\n") | map(select(length > 0))),
+              build_id:(if $build_id == "" then null else $build_id end)
+            }' > "$tmp/module.$found.json"
     done
     ((found > 0)) || { echo "[$ver] no selected module files found" >&2; rm -rf "$tmp"; exit 2; }
     for selector in "${module_selectors[@]}"; do

@@ -11,8 +11,9 @@ The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre
 
 ## Current state — 2026-12-31
 
+- **PR #3 open:** [verified ELF metadata enrichment](https://github.com/X11Libre/nv-abi-check/pull/3), branch `feat/verified-elf-metadata`, current head `d5ed18e962b7e3aca516f5ac6efcad39664a3769`. Exact-head public CI run [53051221312](https://github.com/X11Libre/nv-abi-check/actions/runs/53051221312) is pending; no merge performed yet.
 - **PR #1 merged:** [canonicalize manifests and verify NVIDIA ABI coverage](https://github.com/X11Libre/nv-abi-check/pull/1) was marked Ready and squash-merged on 2026-12-31 22:12:22Z under the standing authorization.
-- Merge commit and current `master` HEAD at this status update: `bef4ecf416e84446c4d9e47f4dbedfd155f87501`.
+- PR #2 also merged: [refresh post-merge ABI checker status](https://github.com/X11Libre/nv-abi-check/pull/2), documentation-only squash merge `fbb98095025da6aa5aee65f2f78384b13f3b276b`. Current `master` HEAD before PR #3: `fbb98095025da6aa5aee65f2f78384b13f3b276b`.
 - Exact PR-head public CI: [run 52994047244](https://github.com/X11Libre/nv-abi-check/actions/runs/52994047244), success, **92 passed / 0 failed**.
 - Post-merge `master` CI: [run 53046594638](https://github.com/X11Libre/nv-abi-check/actions/runs/53046594638), success.
 - Private corpus CI: [Wormhole run 52975446770](https://github.com/metux/wormhole-0/actions/runs/52975446770), success; adapter/verifier **37/37** and producer export/verifier recheck **37/37 real modules** across 340.108 (4), 390.157 (8), 470.256.02 (7), 550.142 (8), and 570.133.07 (10). Generated module names, SHA-256 values and sizes matched the source manifests; ELF architecture checks passed.
@@ -24,8 +25,8 @@ The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre
 
 - Package-wide completeness remains **unknown** for all five versions because expected package module inventories are absent.
 - Source package SHA-256 is unavailable; module-byte integrity does not prove package provenance or inventory completeness.
-- Normalized manifests do not pin per-module ELF identity or build IDs. The verifier independently parses ELF headers and validates class, endianness and machine against manifest architecture; missing expected metadata is reported as a non-fatal warning.
+- The five original Wormhole producer manifests still omit per-module ELF identity and build IDs. PR #3 adds a separate byte-verified enrichment step after the pure adapter: it recomputes module SHA-256/size, validates architecture, records ELF identity, and represents inspected-but-absent GNU build IDs as `null`. This implementation is pending public CI and a new private-corpus run; do not treat it as validated until both pass.
 - 340.108 targeted DDX result: `nvidia_drv.so` is ELF64/x86-64, 9,761,088 bytes, SHA-256 `60a1e9dc6460c8db702f88dd4dc24edec43c1f3ab5df1797b17a1000bbbd1063`. All four archived 340.108 modules match their manifest size/hash. Static analysis confirms 17 `fbGetGCPrivateKey` and 5 `wfbGetGCPrivateKey` lookups through `LoaderSymbol`; returned pointers are not proven invoked. This is targeted lookup evidence, not a full symbol sweep.
 - No Xserver source/build/CI integration has occurred. The temporary Xserver documentation branches remain staging/reference material.
-- Future work should prioritize provenance and expected package inventories, per-module ELF/build-ID metadata, and a reviewed immutable corpus snapshot/distribution mechanism before proposing an Xserver CI gate. These remain advisory/tooling follow-ups, not claims that current byte verification is incomplete.
+- Remaining work after PR #3: validate enrichment against all 37 private module blobs, then prioritize source-package provenance, expected package inventories, and a reviewed immutable corpus snapshot/distribution mechanism before proposing an Xserver CI gate. These remain advisory/tooling follow-ups; no Xserver changes are authorized.
 

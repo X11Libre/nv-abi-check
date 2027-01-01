@@ -36,8 +36,12 @@ lives under `provenance`.
 The historical Wormhole producer v2 documents are not canonical schema v2.
 `producer/adapter.sh` validates that exact input format against
 `schema/wormhole-producer-manifest.schema.json`, preserves the original
-source document byte-for-byte, and writes a separate normalized copy.
-The producer's `tool v2` label is not a manifest schema version.
+source document byte-for-byte, and writes a separate normalized copy. It does
+not invent ELF metadata absent from the source. `producer/enrich.py` is a
+separate opt-in step: it verifies module bytes against the normalized SHA-256
+and size, checks architecture, then records ELF identity and the GNU build ID
+(or `null` when the note was inspected and absent). The producer's `tool v2`
+label is not a manifest schema version.
 
 ## Evidence model
 
@@ -65,9 +69,11 @@ into the DDX result. A support module must be selected explicitly with
 `consumer/verify.py` validates the canonical schema, rejects duplicate JSON
 object keys, resolves each repository-relative module path beneath the supplied
 corpus root, rejects unsafe paths and symlinks escaping that root, and
-recomputes module SHA-256 and size. The adapter and runtime-evidence reader
-also reject duplicate JSON object keys.
-Recorded ELF identity/build IDs are checked against the exact module bytes.
+recomputes module SHA-256 and size. Recorded ELF identity/build IDs are checked
+against the exact module bytes. The separate `producer/enrich.py` step can add
+ELF identity and an explicitly present or absent build ID to a normalized
+legacy manifest, but only after independently matching each module's recorded
+SHA-256 and size.
 
 Provenance, byte integrity and package completeness are distinct:
 
@@ -75,7 +81,7 @@ Provenance, byte integrity and package completeness are distinct:
   failure. A recorded source-package hash is metadata; the verifier does not
   download or independently re-hash the runfile. Compare it with an independent
   vendor/distribution checksum before treating it as authenticated provenance.
-- Missing build ID is unavailable metadata, not a hash failure.
+- A missing `build_id` field means the note was not inspected; `build_id: null` means it was inspected and absent, and the verifier checks that absence against the exact module bytes.
 - If `modules_expected` is null, effective package completeness is **unknown**,
   even if a legacy manifest says `complete: true`.
 - A no-hit result with unknown/incomplete module evidence is
@@ -125,10 +131,10 @@ NVIDIA_DEST="$PWD/_WORK_/nvidia" producer/manifest.sh --output /tmp/570.133.07.j
 
 # Normalize an archived Wormhole producer-v2 manifest:
 producer/adapter.sh path/to/manifest.json normalized.json
+# Enrich it from the exact module bytes, then verify the enriched manifest:
+python3 producer/enrich.py normalized.json /path/to/corpus-root enriched.json
+consumer/verify.py enriched.json /path/to/corpus-root
 # Use --version-root only when the supplied corpus root is that version dir.
-
-# Verify bytes against the exact corpus root:
-consumer/verify.py path/to/normalized.json /path/to/corpus-root
 
 # Check DDX symbols (default module is nvidia_drv.so):
 consumer/check.sh --corpus-root /path/to/corpus-root \
@@ -182,14 +188,13 @@ untrusted pull request; no private read token is exposed to this public
 repository's PR workflows. The runner retains no artifacts and copies no
 proprietary binaries into `nv-abi-check`.
 
-The first complete private run, [52840529020](https://github.com/metux/wormhole-0/actions/runs/52840529020),
-passed **37/37 module records** across 340.108, 390.157, 470.256.02, 550.142
-and 570.133.07. SHA-256, byte size and ELF architecture were verified for
-every module. The normalized manifests do not yet pin per-module ELF identity
-or build IDs, so the verifier emits non-fatal warnings for missing expected
-metadata; it still parses the ELF headers and checks class, endianness and
-machine against the manifest architecture. Package-wide completeness remains
-unknown and source package SHA-256 is absent.
+An earlier complete private corpus run passed **37/37 module records** across
+340.108, 390.157, 470.256.02, 550.142 and 570.133.07 using the adapter,
+verifier and producer export. This PR updates the trusted corpus script to add
+the separate byte-verified enrichment step between adapter and verifier, and
+to assert ELF identity/build-ID metadata on both enriched manifests and fresh
+producer exports. The updated 37-module path still requires a new private run.
+Package-wide completeness remains unknown and source package SHA-256 is absent.
 
 The script can also be run locally with `WORMHOLE_CORPUS_ROOT` pointing to a
 Wormhole checkout. Update the tooling commit pin only as a reviewed change.

@@ -27,7 +27,9 @@ jobs:
           python-version: "3.12"
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - name: Check shell script syntax
-        run: bash -n producer/*.sh consumer/*.sh tests/*.sh
+      - name: Check shell and Python syntax
+        run: |
+          bash -n producer/*.sh consumer/*.sh tests/*.sh
+          python -m py_compile producer/*.py consumer/*.py
       - name: Run regression tests
         run: bash tests/test_check.sh

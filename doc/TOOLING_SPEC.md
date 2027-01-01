@@ -130,7 +130,7 @@ Every module entry must contain:
 
 The verifier recomputes SHA-256 from the supplied corpus and compares it with the manifest.
 A mismatch is an integrity failure. A missing module is an integrity/availability failure.
-A missing build ID is not a hash failure; report it as unavailable metadata.
+A missing build-ID field means the note was not inspected; `build_id: null` means it was inspected and absent, and must be checked against the exact module bytes.
 
 ### 4.2 Provenance
 
@@ -267,6 +267,46 @@ already been independently recomputed and match their manifests; the verifier's
 adapter path must reproduce these results. Manifest-declared hashes alone are
 not verified byte integrity.
 
+### 4.4.2 Byte-verified ELF metadata enrichment
+
+The compatibility adapter above is intentionally a pure format mapping: it must
+not invent ELF identity or build-ID data that is absent from the producer
+document. Legacy manifests can be enriched in a separate, explicit step using
+the exact module corpus:
+
+```sh
+python3 producer/enrich.py normalized.json /path/to/corpus-root enriched.json
+```
+
+The enrichment step must:
+
+- accept only a canonical schema-valid manifest and a distinct output path;
+- preserve the normalized input document unchanged and write a separate output;
+- resolve each module beneath the supplied corpus root and reject unsafe paths,
+  duplicate normalized paths, and symlink escapes;
+- recompute SHA-256 and byte size before inspecting ELF metadata; any mismatch
+  is an integrity failure and must stop enrichment;
+- inspect ELF class, byte order, machine, type, and GNU build ID from the exact
+  verified bytes; require class/endianness/machine to agree with the manifest
+  architecture;
+- reject existing ELF/build-ID metadata that conflicts with the binary rather
+  than silently overwrite it;
+- record `elf` identity and `build_id` for every module. A JSON null build ID
+  means the note was inspected and is absent; an omitted field means it was not
+  inspected;
+- write deterministic JSON atomically, without modifying module files,
+  source manifests, or proprietary binaries.
+
+The verifier must distinguish a missing build-ID field (not inspected) from
+`build_id: null` (inspected and absent). For the latter, it must independently
+check that the binary also has no GNU build-ID note and emit no missing-metadata
+warning. New producer exports should write null when the note is checked and
+absent.
+
+This step records observed ELF identity; it does not authenticate NVIDIA
+package provenance or establish package-wide module-inventory completeness.
+
+
 ### 4.5 Determinism
 
 Export must produce stable ordering for modules, imports, and string candidates, stable JSON
@@ -377,7 +417,9 @@ At minimum:
 - missing module and SHA-256 mismatch rejected;
 - malformed JSON, unsupported manifest version, duplicate module paths, absolute paths, and
   path traversal rejected;
-- missing build ID reported as metadata unavailable, not hash failure;
+- missing build-ID field reported as not inspected; explicit null accepted only when the exact ELF bytes have no GNU build-ID note;
+- ELF enrichment recomputes module SHA-256/size before inspection, rejects mismatches and conflicting recorded metadata, and leaves the input manifest unchanged;
+- enrichment records a GNU build ID when present and explicit null when inspected but absent; the verifier distinguishes this from a missing/uninspected field;
 - missing source URL/hash reported as provenance warning;
 - unknown expected module count reported as completeness unknown, even when a legacy manifest
   incorrectly stores `complete: true`;
@@ -403,7 +445,8 @@ The standalone implementation is acceptable when:
 7. Machine-readable output is stable and documented.
 8. Tests cover the required positive, negative, malformed, and incomplete-corpus cases.
 9. Documentation clearly states the exact versions and artifacts tested.
-10. 340.108 coverage is reported only for the exact uploaded modules; the four module SHA-256 values are independently verified, and the canonical verifier must reproduce those results after normalization. No package-wide completeness claim is made without an expected inventory.
+10. The legacy compatibility adapter remains a pure mapping; optional ELF enrichment verifies exact module bytes before adding observed metadata and writes a separate manifest.
+11. 340.108 coverage is reported only for the exact uploaded modules; the four module SHA-256 values are independently verified, and the canonical verifier must reproduce those results after normalization. No package-wide completeness claim is made without an expected inventory.
 
 ## 9. Corpus status (updated 2026-12-30)
 
@@ -419,7 +462,7 @@ layout, which is not the canonical schema v2 layout. The producer version is
 not a manifest schema version. The compatibility adapter described in
 §4.4.1 applies to all five manifests, not only 340.108.
 
-The standalone implementation is in `X11Libre/nv-abi-check`, Draft PR #1.
+The standalone implementation is in `X11Libre/nv-abi-check`. Follow-up PR #3 adds byte-verified ELF metadata enrichment; its public and private-corpus validation status is tracked in `doc/BLOCKER.md` and the live pull request.
 The current implementation, CI, and independent-review status are tracked
 in `doc/BLOCKER.md` and the live pull request. This specification defines the
 normative tooling contract; it does not duplicate mutable branch-status data.

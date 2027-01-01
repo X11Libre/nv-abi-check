@@ -137,14 +137,17 @@ def verify_manifest(manifest_path, corpus_root):
             if not expected_elf:
                 warnings.append(f"ELF identity metadata unavailable for {normalized}")
             if "build_id" not in entry:
-                warnings.append(f"build ID unavailable for {normalized}")
+                warnings.append(f"build ID was not inspected for {normalized}")
             for key in ("class", "endianness", "machine", "type"):
                 if key in expected_elf and expected_elf[key] != elf.get(key):
                     errors.append(f"ELF {key} mismatch for {normalized}: expected {expected_elf[key]!r}, got {elf.get(key)!r}")
             if "build_id" in entry:
                 actual_build_id = _build_id(target)
-                if actual_build_id != entry["build_id"].lower():
-                    errors.append(f"build-id mismatch for {normalized}: expected {entry['build_id']!r}, got {actual_build_id!r}")
+                expected_build_id = entry["build_id"]
+                if expected_build_id is not None:
+                    expected_build_id = expected_build_id.lower()
+                if actual_build_id != expected_build_id:
+                    errors.append(f"build-id mismatch for {normalized}: expected {expected_build_id!r}, got {actual_build_id!r}")
         except subprocess.CalledProcessError as error:
             errors.append(f"ELF inspection failed for {normalized}: {error}")
         except OSError as error:
