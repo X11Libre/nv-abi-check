@@ -47,14 +47,10 @@ class DdxSurfaceReportTests(unittest.TestCase):
         self.assertEqual(report["union_undefined_import_count"], 3)
         self.assertEqual(old_result["import_names_unique_to_version"], ["old_only"])
         self.assertEqual(new_result["import_names_unique_to_version"], ["new_only"])
-        self.assertEqual(
-            old_result["cross_version_import_name_string_candidates"],
-            ["new_only", "old_only"],
-        )
-        self.assertEqual(
-            new_result["cross_version_import_name_string_candidates"],
-            ["old_only"],
-        )
+        self.assertEqual(old_result["cross_version_exact_string_candidates"], ["new_only"])
+        self.assertEqual(old_result["cross_version_embedded_string_candidates"], ["old_only"])
+        self.assertEqual(new_result["cross_version_exact_string_candidates"], [])
+        self.assertEqual(new_result["cross_version_embedded_string_candidates"], ["old_only"])
         self.assertIn("do not prove", report["interpretation"])
 
     def test_rejects_duplicate_driver_versions(self):
