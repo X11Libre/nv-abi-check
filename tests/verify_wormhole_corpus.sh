@@ -154,3 +154,14 @@ done
 
 [[ "$producer_total" -eq 37 ]] || { echo "expected 37 producer-exported module records, checked $producer_total" >&2; exit 5; }
 echo "Wormhole producer export: $producer_total/37 real module records passed across ${#versions[@]} versions."
+
+# Compare the complete nvidia_drv.so import surfaces and test every imported
+# name from any generation against exact/embedded strings in every generation.
+# String hits remain candidates, never confirmed runtime lookups.
+python3 "$ROOT/tests/report_ddx_surface.py" \
+    "$tmp/340.108.producer.json" \
+    "$tmp/390.157.producer.json" \
+    "$tmp/470.256.02.producer.json" \
+    "$tmp/550.142.producer.json" \
+    "$tmp/570.133.07.producer.json"
+
