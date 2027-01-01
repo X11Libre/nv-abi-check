@@ -4,7 +4,7 @@
 
 This document describes how the standalone ABI checker and its private corpus validation can later support an Xserver-side compatibility check. It is a design proposal, not authorization to modify or merge anything into Xserver.
 
-The standalone tooling is implemented in [X11Libre/nv-abi-check](https://github.com/X11Libre/nv-abi-check). Its first implementation PR (#1) was squash-merged on 2026-12-31. The public repository CI runs synthetic and regression tests; full proprietary-corpus validation runs from trusted Wormhole master beside the private corpus.
+The standalone tooling is implemented in [X11Libre/nv-abi-check](https://github.com/X11Libre/nv-abi-check). Implementation PRs #1 and #3 and the status documentation PR #2 were squash-merged by 2027-01-01. The public repository CI runs synthetic and regression tests; full proprietary-corpus validation runs from trusted Wormhole master beside the private corpus.
 
 ## 2. CI responsibilities
 
@@ -16,7 +16,7 @@ Run schema, producer, adapter, verifier, consumer and regression tests on public
 
 Run only from trusted Wormhole master with the private repository's own read-only checkout context. Pin the public tooling by immutable commit. Never expose private corpus credentials to public pull-request workflows. Do not upload proprietary binaries as artifacts or copy them into the public repository.
 
-The current five-version corpus covers 37 module blobs. Its last complete integration run passed adapter/verifier and producer export/re-verification for all 37 modules.
+The current five-version corpus covers 37 module blobs. The latest complete integration run passed adapter → byte-verified ELF enrichment → verifier and fresh producer export → verifier for all 37 module records.
 
 ### 2.3 Future Xserver CI
 
@@ -55,13 +55,13 @@ Unknown or incomplete corpus coverage must never be treated as a definitive no-h
 
 ## 5. Current corpus limitations and verified state
 
-The private Wormhole corpus covers 340.108, 390.157, 470.256.02, 550.142 and 570.133.07: 37 modules in total (4 + 8 + 7 + 8 + 10). An earlier run verified all 37 archived module byte sizes and SHA-256 hashes and exercised producer export plus canonical verification.
+The private Wormhole corpus covers 340.108, 390.157, 470.256.02, 550.142 and 570.133.07: 37 modules in total (4 + 8 + 7 + 8 + 10). Private run [53052197592](https://github.com/metux/wormhole-0/actions/runs/53052197592) passed adapter → byte-verified enrichment → verifier and fresh producer export → verifier for all 37 records. This recomputed each module's SHA-256/size, checked ELF identity and build-ID state, and preserved the original producer manifests.
 
 This proves consistency of the archived blobs with their manifests and successful parsing/normalization. It does **not** prove that the original NVIDIA packages were fully extracted or establish package provenance:
 
 - No source-package SHA-256 is recorded.
 - Expected package module counts/inventories are absent, so package-wide completeness remains unknown.
-- The stored producer manifests omit per-module ELF identity/build IDs. PR #3 adds a separate byte-verified enrichment step and updates the trusted corpus script to run adapter → enrich → verifier. The new path must pass a fresh private 37-module run before being treated as empirically validated.
+- The stored producer manifests omit per-module ELF identity/build IDs. The separate enrichment step is now merged and the trusted corpus workflow passed the full 37-module run, recording verified ELF identity/build-ID state in generated enriched manifests. The stored legacy source manifests are not rewritten.
 - The corpus is private and does not yet have a published immutable snapshot/distribution contract for Xserver CI.
 
 340.108 targeted DDX evidence is available: the exact `nvidia_drv.so` blob is ELF64/x86-64 and static analysis confirms `fbGetGCPrivateKey` and `wfbGetGCPrivateKey` lookup callsites passed to `LoaderSymbol`. This does not prove the returned pointers are invoked and is not a full symbol sweep.
