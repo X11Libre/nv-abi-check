@@ -30,6 +30,8 @@ jobs:
       - name: Check shell and Python syntax
         run: |
           bash -n producer/*.sh consumer/*.sh tests/*.sh
-          python -m py_compile producer/*.py consumer/*.py
+          python -m py_compile producer/*.py consumer/*.py tests/*.py
+      - name: Run Python unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Run regression tests
         run: bash tests/test_check.sh
