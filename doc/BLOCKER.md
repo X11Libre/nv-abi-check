@@ -9,9 +9,12 @@ The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre
 - Scope boundary: this authorization does not apply to any other repository, especially `X11Libre/xserver`; those require explicit owner approval.
 - Durable decision and first application: Wormhole `decisions/2026-12-31--nv-abi-check-merge-authorization.md`.
 
-## Current state — 2026-12-31
+## Current state — 2027-01-01
 
-- **PR #3 open:** [verified ELF metadata enrichment](https://github.com/X11Libre/nv-abi-check/pull/3), branch `feat/verified-elf-metadata`, current head `d5ed18e962b7e3aca516f5ac6efcad39664a3769`. Exact-head public CI run [53051221312](https://github.com/X11Libre/nv-abi-check/actions/runs/53051221312) is pending; no merge performed yet.
+- **PR #3 merged:** [verified ELF metadata enrichment](https://github.com/X11Libre/nv-abi-check/pull/3), squash merge `a132ddef9f65a2a5b34426834f89221e49dd596e` on 2027-01-01.
+- Exact PR-head public CI: [run 53052098315](https://github.com/X11Libre/nv-abi-check/actions/runs/53052098315), success.
+- Post-merge `master` CI: [run 53117509259](https://github.com/X11Libre/nv-abi-check/actions/runs/53117509259), success on the merge commit.
+- Private corpus CI: [Wormhole run 53052197592](https://github.com/metux/wormhole-0/actions/runs/53052197592), success; adapter → byte-verified ELF enrichment → verifier and fresh producer export → verifier passed for **37/37 real module records** across all five versions.
 - **PR #1 merged:** [canonicalize manifests and verify NVIDIA ABI coverage](https://github.com/X11Libre/nv-abi-check/pull/1) was marked Ready and squash-merged on 2026-12-31 22:12:22Z under the standing authorization.
 - PR #2 also merged: [refresh post-merge ABI checker status](https://github.com/X11Libre/nv-abi-check/pull/2), documentation-only squash merge `fbb98095025da6aa5aee65f2f78384b13f3b276b`. Current `master` HEAD before PR #3: `fbb98095025da6aa5aee65f2f78384b13f3b276b`.
 - Exact PR-head public CI: [run 52994047244](https://github.com/X11Libre/nv-abi-check/actions/runs/52994047244), success, **92 passed / 0 failed**.
@@ -25,8 +28,8 @@ The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre
 
 - Package-wide completeness remains **unknown** for all five versions because expected package module inventories are absent.
 - Source package SHA-256 is unavailable; module-byte integrity does not prove package provenance or inventory completeness.
-- The five original Wormhole producer manifests still omit per-module ELF identity and build IDs. PR #3 adds a separate byte-verified enrichment step after the pure adapter: it recomputes module SHA-256/size, validates architecture, records ELF identity, and represents inspected-but-absent GNU build IDs as `null`. This implementation is pending public CI and a new private-corpus run; do not treat it as validated until both pass.
+- The five original Wormhole producer manifests still omit per-module ELF identity and build IDs. The merged enrichment step now recomputes module SHA-256/size, validates architecture, records ELF identity, and represents inspected-but-absent GNU build IDs as `null`. Both public CI and the private 37-module corpus run passed. The original source manifests remain unchanged.
 - 340.108 targeted DDX result: `nvidia_drv.so` is ELF64/x86-64, 9,761,088 bytes, SHA-256 `60a1e9dc6460c8db702f88dd4dc24edec43c1f3ab5df1797b17a1000bbbd1063`. All four archived 340.108 modules match their manifest size/hash. Static analysis confirms 17 `fbGetGCPrivateKey` and 5 `wfbGetGCPrivateKey` lookups through `LoaderSymbol`; returned pointers are not proven invoked. This is targeted lookup evidence, not a full symbol sweep.
 - No Xserver source/build/CI integration has occurred. The temporary Xserver documentation branches remain staging/reference material.
-- Remaining work after PR #3: validate enrichment against all 37 private module blobs, then prioritize source-package provenance, expected package inventories, and a reviewed immutable corpus snapshot/distribution mechanism before proposing an Xserver CI gate. These remain advisory/tooling follow-ups; no Xserver changes are authorized.
+- Remaining work: source-package provenance, expected package inventories, and a reviewed immutable corpus snapshot/distribution mechanism before proposing an Xserver CI gate. These remain advisory/tooling follow-ups; no Xserver changes are authorized.
 
