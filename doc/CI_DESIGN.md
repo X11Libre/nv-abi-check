@@ -4,7 +4,7 @@
 
 This document describes how the standalone ABI checker and its private corpus validation can later support an Xserver-side compatibility check. It is a design proposal, not authorization to modify or merge anything into Xserver.
 
-The standalone tooling is implemented in [X11Libre/nv-abi-check](https://github.com/X11Libre/nv-abi-check). Implementation PRs #1 and #3 and the status documentation PR #2 were squash-merged by 2027-01-01. The public repository CI runs synthetic and regression tests; full proprietary-corpus validation runs from trusted Wormhole master beside the private corpus.
+The standalone tooling is implemented in [X11Libre/nv-abi-check](https://github.com/X11Libre/nv-abi-check). Implementation PRs #1, #3 and #5, plus status documentation PRs #2 and #4, were squash-merged by 2027-01-01. The public repository CI runs synthetic and regression tests; full proprietary-corpus validation runs from trusted Wormhole master beside the private corpus.
 
 ## 2. CI responsibilities
 
@@ -16,7 +16,7 @@ Run schema, producer, adapter, verifier, consumer and regression tests on public
 
 Run only from trusted Wormhole master with the private repository's own read-only checkout context. Pin the public tooling by immutable commit. Never expose private corpus credentials to public pull-request workflows. Do not upload proprietary binaries as artifacts or copy them into the public repository.
 
-The current five-version corpus covers 37 module blobs. The latest complete integration run passed adapter → byte-verified ELF enrichment → verifier and fresh producer export → verifier for all 37 module records.
+The current five-version corpus covers 37 module blobs. The latest complete integration run passed adapter → byte-verified ELF enrichment → verifier and fresh producer export → verifier for all 37 module records. The cross-version DDX surface report is now part of the private-corpus script, but its first trusted run is pending the Wormhole workflow pin update in PR #6.
 
 ### 2.3 Future Xserver CI
 
