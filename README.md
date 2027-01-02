@@ -90,6 +90,28 @@ Provenance, byte integrity and package completeness are distinct:
 Default verification reports provenance/completeness warnings. Strict flags
 promote them to a failure.
 
+## Cross-version DDX surface report
+
+After producer exports have been generated and their module bytes have passed
+the canonical verifier, compare multiple versions of the DDX ABI surface:
+
+```sh
+python3 tests/report_ddx_surface.py --json \
+    340.108.producer.json \
+    390.157.producer.json \
+    470.256.02.producer.json \
+    550.142.producer.json \
+    570.133.07.producer.json
+```
+
+The report compares undefined ELF imports and checks the union of imported
+names against exact and embedded printable strings in each version. It
+requires unique version identifiers, one selected DDX module per manifest,
+a common architecture, and valid module SHA-256 values. It does not itself
+verify module bytes; use it only on manifests whose modules have already
+passed `consumer/verify.py`. String matches remain heuristic candidates,
+not proof of runtime lookup or invocation.
+
 ## Dependencies
 
 Python 3 and `jsonschema` are required by the adapter, verifier and tests.
