@@ -9,9 +9,13 @@ The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre
 - Scope boundary: this authorization does not apply to any other repository, especially `X11Libre/xserver`; those require explicit owner approval.
 - Durable decision and first application: Wormhole `decisions/2026-12-31--nv-abi-check-merge-authorization.md`.
 
-## Current state — 2027-01-01
+## Current state — 2027-01-02
 
 - **PR #3 merged:** [verified ELF metadata enrichment](https://github.com/X11Libre/nv-abi-check/pull/3), squash merge `a132ddef9f65a2a5b34426834f89221e49dd596e` on 2027-01-01.
+- **PR #4 merged:** [post-enrichment status refresh](https://github.com/X11Libre/nv-abi-check/pull/4), squash merge `85bd5e95fed3d0773056c0c88067ed361db6485c`; exact-head CI and post-merge master CI passed.
+- **PR #5 merged:** [cross-version NVIDIA DDX surface report](https://github.com/X11Libre/nv-abi-check/pull/5), squash merge `5555b6d6e0fb80a1b9dbd6be13c300c6954d2419`; exact-head CI [run 53118648476](https://github.com/X11Libre/nv-abi-check/actions/runs/53118648476) and post-merge master CI [run 53118720964](https://github.com/X11Libre/nv-abi-check/actions/runs/53118720964) passed.
+- Current public `master` CI: [run 53176612841](https://github.com/X11Libre/nv-abi-check/actions/runs/53176612841), success on `46a21bf8c054bc6ceb220156d5c1e655a52bb623`.
+- The new DDX surface report has public synthetic/unit-test coverage. Its first trusted private-corpus execution is pending Wormhole PR #6, which pins the trusted workflow to tooling commit `5555b6d6e0fb80a1b9dbd6be13c300c6954d2419`.
 - Exact PR-head public CI: [run 53052098315](https://github.com/X11Libre/nv-abi-check/actions/runs/53052098315), success.
 - Post-merge `master` CI: [run 53117509259](https://github.com/X11Libre/nv-abi-check/actions/runs/53117509259), success on the merge commit.
 - Private corpus CI: [Wormhole run 53052197592](https://github.com/metux/wormhole-0/actions/runs/53052197592), success; adapter → byte-verified ELF enrichment → verifier and fresh producer export → verifier passed for **37/37 real module records** across all five versions.
@@ -31,5 +35,5 @@ The standalone repository is [X11Libre/nv-abi-check](https://github.com/X11Libre
 - The five original Wormhole producer manifests still omit per-module ELF identity and build IDs. The merged enrichment step now recomputes module SHA-256/size, validates architecture, records ELF identity, and represents inspected-but-absent GNU build IDs as `null`. Both public CI and the private 37-module corpus run passed. The original source manifests remain unchanged.
 - 340.108 targeted DDX result: `nvidia_drv.so` is ELF64/x86-64, 9,761,088 bytes, SHA-256 `60a1e9dc6460c8db702f88dd4dc24edec43c1f3ab5df1797b17a1000bbbd1063`. All four archived 340.108 modules match their manifest size/hash. Static analysis confirms 17 `fbGetGCPrivateKey` and 5 `wfbGetGCPrivateKey` lookups through `LoaderSymbol`; returned pointers are not proven invoked. This is targeted lookup evidence, not a full symbol sweep.
 - No Xserver source/build/CI integration has occurred. The temporary Xserver documentation branches remain staging/reference material.
-- Remaining work: source-package provenance, expected package inventories, and a reviewed immutable corpus snapshot/distribution mechanism before proposing an Xserver CI gate. These remain advisory/tooling follow-ups; no Xserver changes are authorized.
+- Remaining work: run and review the new cross-version DDX surface report against the private corpus; source-package provenance; expected package inventories; and a reviewed immutable corpus snapshot/distribution mechanism before proposing an Xserver CI gate. These remain advisory/tooling follow-ups; no Xserver changes are authorized.
 
